@@ -1,12 +1,48 @@
 # Creator OS
 
-Creator OS has two sides, free for everyone:
+**Brand deals between creators and brands, direct, with no middleman.** Creators and brands usually negotiate
+sponsorships through agencies, chat apps, spreadsheets and PDFs: creators miss risky contract terms, and both sides
+lose track of deliverables and payments. Creator OS puts the whole deal, and the creator's content work, in one place.
+It is free for everyone.
 
-- **Creators** get a workspace to plan content from idea to published: Home with KPIs, a Content Pipeline kanban, a 5-step Add Content wizard, Scripts, a Calendar, Approvals, a Brand CRM and AI help (Gemini) (more pages arrive phase by phase — see [docs/PROGRESS.md](docs/PROGRESS.md)).
-- **Brands** manage sponsorship deals in the same layout as the creator workspace: a Home with KPIs and analytics, deals (each deal page holds its contract with automatic red-flag clause scanning, deliverables and invoices), a creator roster with an invite code creators use to connect, two-way chat, and an activity log.
+- **Creators** get a workspace to plan content from idea to published: Home with KPIs, a Content Pipeline kanban, a 5-step Add Content wizard, Scripts, a Calendar, Approvals, a Brand CRM, contracts with red-flag review, a team with roles, and AI help that writes in the creator's own style.
+- **Brands** manage sponsorship deals in the same layout: a Home with KPIs and analytics, deals (each deal page holds its contract with automatic red-flag clause scanning, deliverables and invoices), a creator roster with an invite code creators use to connect, AI creator matching and campaign briefs, two-way chat, and an activity log.
 
-- **Backend:** FastAPI (Python 3.13, `uv`) on Supabase (Postgres, Auth incl. Google sign-in, Storage), Google Gemini for AI features, Resend for email
+- **Backend:** FastAPI (Python 3.13, `uv`) on Supabase (Postgres, Auth incl. Google sign-in, Storage), Gemini or Groq for AI features, Resend for email
 - **Frontend:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS v4, and a typed API client generated from the backend's OpenAPI schema
+- **Live:** frontend https://ucs-503-p-202627-creator-os.vercel.app · API https://ucs503p-202627-creator-os.onrender.com (interactive API reference at [`/docs`](https://ucs503p-202627-creator-os.onrender.com/docs))
+
+## For evaluators
+
+How the project meets each evaluation criterion, with evidence you can open or run:
+
+| Criterion | In one line |
+|---|---|
+| Conceptual strength | A real problem; fixed, testable rules for anything risky (contract red flags) with AI only explaining and a person deciding; design choices backed by measurements |
+| Contractual completeness and consistency | API contract generated from the backend into the frontend's types; the exact route set and "401 without a session" locked by tests; state machines and access rules written down and tested |
+| Span and fitness of evaluation | 262 backend tests, layering contracts, 14 browser flows, a 100-concurrent-user load test on the live database (0 errors in 5,566 requests), dependency and secret audits |
+| SE principles | Feature folders (cohesion), import contracts enforced by `lint-imports` (coupling), ports and adapters (SOLID), generated types and one `.env` (DRY), RLS, hashed secrets and signed webhooks (security) |
+| Revisited and redefined | 177 commits over 3 months, a written audit and restructure, an 8-phase rebuild, a project journal revised 29 times |
+
+## Try it in 5 minutes (no accounts or keys needed)
+
+```bash
+cp .env.example .env                                            # placeholder values start the API in demo mode
+cd backend && uv sync && uv run uvicorn main:app --port 8000    # terminal 1
+cd frontend && npm install && npm run dev                       # terminal 2, then open http://localhost:3000
+```
+
+1. **Creator:** Log in → Creator → pick "3. Zara Khan (Nykaa)". You land on Home (KPIs, recent content).
+2. **Plan content:** Content → **Add Content** (5 steps) → drag the card across the pipeline → open it. (With a
+   `GEMINI_API_KEY` or `GROQ_API_KEY` in `.env`, *Generate Title / Hook* writes them for you; without one the buttons
+   say AI is unavailable.)
+3. **Write and schedule:** Scripts (auto-saves as you type) → Calendar → **Schedule Post** with a go-live time → it
+   appears on the calendar → open it → **Request approval** → Approvals → approve → it moves to Published.
+4. **Brand:** Log out → Log in → Brand → pick "1. Mamaearth". Open the deal with Rohan Mehta → its contract shows
+   **red-flag clauses** (perpetual usage rights, unlimited revisions) with a plain-language explanation → escalate and
+   decide.
+5. **Talk:** Chat with Rohan from the brand side, then log in as creator "2. Rohan Mehta (Mamaearth)" and see the
+   message on his Messages page.
 
 ## Features
 
@@ -39,9 +75,17 @@ Creator OS has two sides, free for everyone:
 | `demo-mode` | Seeded in-memory dataset when Supabase is unavailable | demo logins |
 | `landing` | Public landing page | `/` |
 
-**Where to look:**
-- [docs/FEATURES.md](docs/FEATURES.md) maps every feature to its backend folder, frontend folder, endpoints and pages.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the folder structure, import and layering rules, naming conventions, and how to add a feature.
+## Documentation
+
+| Type | Where |
+|---|---|
+| Overview, tutorial, setup, checks, deploy | this README |
+| Manifest (what every file and folder is) | [MANIFEST.md](MANIFEST.md) |
+| Usage guide: every feature with its endpoints and pages | [docs/FEATURES.md](docs/FEATURES.md) |
+| API reference | `/docs` on the backend (OpenAPI, interactive); generated client types in `frontend/src/shared/lib/api-types.ts` |
+| Architecture: folders, layering and import rules, access control, conventions, how to add a feature | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Reports: codebase audit, refactor baseline and log | [AUDIT.md](AUDIT.md), [REFACTOR_BASELINE.md](REFACTOR_BASELINE.md), [REFACTOR_LOG.md](REFACTOR_LOG.md) |
+| Licence | [LICENSE](LICENSE) (MIT) |
 
 ## Repository layout
 
@@ -49,7 +93,9 @@ Creator OS has two sides, free for everyone:
 backend/            FastAPI app: features/<feature>/, shared/, scripts/, tests/
 frontend/           Next.js app: src/app (routing), src/features/<feature>/, src/shared/
 supabase/migrations SQL schema (apply in the Supabase SQL editor)
-docs/               ARCHITECTURE.md, FEATURES.md, PROGRESS.md (history), archive/
+docs/               ARCHITECTURE.md, FEATURES.md
+MANIFEST.md         what every top-level file and folder is
+LICENSE             MIT
 ```
 
 ## Setup
@@ -98,7 +144,9 @@ cd frontend && npm run generate:api   # writes src/shared/lib/api-types.ts
 | Frontend build + route smoke test | `npm run build && npm run test:smoke` |
 | End-to-end browser flows (both roles, demo mode) | `E2E_BASE_URL=http://127.0.0.1:3100 npm run test:e2e`; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#verification-commands) |
 
-CI (`.github/workflows/ci.yml`) runs the backend tests, the frontend type check and the frontend lint on every PR.
+CI (`.github/workflows/ci.yml`) runs the backend tests (including the architecture and API-contract tests), the
+frontend type check and the frontend lint on every push to `main` and every PR.
+`.github/workflows/keep-backend-awake.yml` pings the hosted API every 10 minutes so the free host never sleeps.
 
 ## Deploying
 
@@ -107,6 +155,7 @@ CI (`.github/workflows/ci.yml`) runs the backend tests, the frontend type check 
    **before** deploying a backend that needs them.
 2. **Backend environment** (see `/.env.example`): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`,
    `ENVIRONMENT=production`, `GEMINI_API_KEY`, `GEMINI_MODEL_FLASH`, `GEMINI_MODEL_FALLBACK` (optional),
+   `GROQ_API_KEY` (optional; when set, AI features use Groq instead of Gemini),
    `TRANSACTIONAL_EMAIL_API_KEY` (Resend), `APP_URL` (public frontend address, used in invitation emails),
    `SUPPORT_EMAIL` (optional). Start command: `uv run uvicorn main:app --host 0.0.0.0 --port $PORT`;
    health check: `GET /health`.

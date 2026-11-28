@@ -55,3 +55,8 @@ blob-report/
 *.pem
 .vercel
 .netlify
+
+# docs/: only the architecture and the feature map are published; the rest stays local
+docs/*
+!docs/ARCHITECTURE.md
+!docs/FEATURES.md
