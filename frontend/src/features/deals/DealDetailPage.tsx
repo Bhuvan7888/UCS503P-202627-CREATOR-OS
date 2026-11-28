@@ -77,12 +77,16 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
   }, [id, refreshDeals]);
 
   /** Runs a change, shows `failure` if it didn't work, then re-reads the affected lists. */
-  async function run(failure: string, change: () => Promise<boolean>, ...after: (() => unknown)[]) {
+  async function run(
+    failure: string | (() => string),
+    change: () => Promise<boolean>,
+    ...after: (() => unknown)[]
+  ) {
     setBusy(true);
     setError(null);
     const ok = await change().catch(() => false);
     setBusy(false);
-    if (!ok) setError(failure);
+    if (!ok) setError(typeof failure === "function" ? failure() : failure);
     await Promise.all(after.map((f) => f()));
     return ok;
   }
@@ -127,9 +131,18 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
     const formEl = e.currentTarget;
     const file = (formEl.elements.namedItem("file") as HTMLInputElement).files?.[0];
     if (!file) return;
+    let failure = "Couldn't upload the contract.";
     const ok = await run(
-      "Couldn't upload the contract.",
-      async () => (await postWithSession(`/deals/${id}/contracts`, file)).ok,
+      () => failure,
+      async () => {
+        const res = await postWithSession(`/deals/${id}/contracts`, file);
+        if (!res.ok) {
+          // the API explains refusals ("Only PDF files…", "larger than 10 MB")
+          const detail = (await res.json().catch(() => null))?.detail;
+          if (typeof detail === "string") failure = detail;
+        }
+        return res.ok;
+      },
       contractsQ.refresh,
     );
     if (ok) formEl.reset();
@@ -369,7 +382,7 @@ export default function DealDetailPage({ params }: { params: Promise<{ id: strin
           )}
           <form className={page.inlineForm} onSubmit={uploadContract}>
             <label>
-              Upload contract (PDF)
+              Upload contract (PDF, up to 10 MB)
               <input name="file" type="file" accept="application/pdf" required className="field" />
             </label>
             {/* the upload also runs the red-flag clause scan, which can take a few seconds */}

@@ -122,8 +122,13 @@ Contract upload by the brand per deal, the status lifecycle and the sample contr
   - `GET /contracts/sample-contract-pdf`
 - **Backend:**
   - `router.py`, `service.py` (`ContractService`), `models.py`
-  - `rules.py`: status transitions
+  - `rules.py`: status transitions; upload rules (`is_pdf`, `MAX_CONTRACT_BYTES` = 10 MB, `contract_storage_key`)
   - `contract_pdf.py`: text extraction and the sample PDF
+- **Upload rules:** only real PDFs (checked by the `%PDF-` header, not the file extension) up to 10 MB; anything else is
+  refused with 400/413 and a message the deal page shows. Files are stored as
+  `contracts/{deal_id}/{8 random hex}-{ASCII name}.pdf`: Supabase Storage rejects non-ASCII keys (macOS names often
+  contain "–", "’" or a narrow no-break space) and cuts a key at `#`, and the random prefix stops a same-named upload
+  from overwriting an earlier contract's file.
   - `contract_storage_adapter.py`: Supabase Storage
   - `repository.py`, `supabase_repository.py`
 - **Shared code used:** frontend `shared/lib/api-client.ts` (`postWithSession` for multipart uploads, `API_BASE_URL`); backend `shared/llm/factory.make_llm` (clause segmentation)
@@ -143,6 +148,19 @@ Rule-based red-flag clause scanning, LLM clause explanations (with canned fallba
   - `red_flag_rules.py` (including `DEFAULT_FLAG_EXPLANATIONS`), `escalation_rules.py`
   - `models.py`
   - `repository.py`, `supabase_repository.py`
+- **How a contract is evaluated** (runs inside the brand's upload, `contracts/router.py::upload_contract`):
+  1. **Text:** `pypdf` reads the PDF's embedded text (`contract_pdf.extract_text`). **There is no OCR**: a scanned or
+     image-only PDF yields no text, so the contract is saved but not scanned (its clause page stays empty).
+  2. **Clauses:** the LLM (Gemini or Groq, `segment_clauses`) splits the text into clauses and labels each type; if
+     AI is unavailable, `fallback_segment_clauses` splits on numbered headings ("1.", "Section 2", "Clause 3",
+     "ARTICLE 4") and labels types by keywords.
+  3. **Flags:** each clause is checked by fixed rules (`red_flag_rules.detect_flags`): perpetual usage rights, unpaid
+     whitelisting, unlimited revisions, exclusivity beyond the campaign → red; everything else → green. The AI never
+     decides a flag.
+  4. **Explanation:** red clauses get a plain-language explanation (canned text, or the LLM via
+     `clause_explanation_service`); a person then escalates and decides (cleared / amended / rejected).
+  5. **Creators** see the same clause cards for contracts on their deals (`GET /contracts/{id}/clauses`, workspace
+     → Contracts → Review clauses); the scan is not re-run on their side.
 - **Shared code used:** `shared/llm/*`, `shared/email/*` (escalation emails)
 - **Depends on:** `auth`, `contracts`
 

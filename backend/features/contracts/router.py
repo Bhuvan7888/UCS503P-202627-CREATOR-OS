@@ -1,8 +1,8 @@
 import logging
 import re
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from features.activity_log.supabase_repository import SupabaseActivityLogRepo
 from features.auth.dependencies import (
@@ -21,6 +21,7 @@ from features.contracts.models import (
     Contract,
     ContractStatusUpdateRequest,
 )
+from features.contracts.rules import MAX_CONTRACT_BYTES, contract_storage_key, is_pdf
 from features.contracts.service import ContractService
 from features.contracts.supabase_repository import SupabaseContractRepo
 from features.deals.dependencies import load_accessible_deal
@@ -103,7 +104,11 @@ async def upload_contract(
 ):
     await load_accessible_deal(deal_id, actor)
     content = await file.read()
-    path = f"contracts/{deal_id}/{file.filename}"
+    if len(content) > MAX_CONTRACT_BYTES:
+        raise HTTPException(status_code=413, detail="This PDF is larger than 10 MB.")
+    if not is_pdf(content):
+        raise HTTPException(status_code=400, detail="Only PDF files can be uploaded as a contract.")
+    path = contract_storage_key(deal_id, file.filename, uuid4().hex[:8])
     uploaded_path = await storage.upload_file("creator-os-assets", path, content)
     contract = await service.create_contract(
         deal_id, uploaded_path, actor.brand_id, actor.actor_id, actor.actor_type
@@ -122,9 +127,7 @@ async def upload_contract(
             try:
                 clauses = await make_llm().segment_clauses(text)
             except Exception:  # noqa: BLE001 — any AI failure falls back to rule-based segmentation
-                logger.warning(
-                    "AI clause segmentation unavailable; using fallback segmentation"
-                )
+                logger.warning("AI clause segmentation unavailable; using fallback segmentation")
             if not clauses:
                 clauses = fallback_segment_clauses(text)
             if clauses:
