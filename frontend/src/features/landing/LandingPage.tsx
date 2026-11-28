@@ -17,10 +17,6 @@ export default function LandingPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.announce}>
-        Phase 1 &amp; 2 in active build · Phase 3 fully specified
-      </div>
-
       <nav className={styles.nav}>
         <div className={styles.wrap + " " + styles.navInner}>
           <Link href="/" className={styles.logo}>

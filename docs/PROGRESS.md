@@ -44,6 +44,12 @@ brand side stays as it is.
 | 7 | Notifications, Support, remaining Settings tabs (no Billing — the app is free) | done (verified on live DB) |
 | 8 | Hardening: 100-concurrent-user load test, full e2e, security review, docs | done (2026-11-14) |
 
+### Small UI fixes (2026-11-28)
+- Landing page: removed the internal "Phase 1 & 2 in active build · Phase 3 fully specified" banner.
+- Scripts empty state: "AI-powered outlines · Auto-save drafts" stacked one word/icon per line (global styles make
+  icons block-level and the line inherited the paragraph style); it is now one centred row (`.featureHint`).
+- Known, not fixed yet: at phone width the collapsed sidebar rail still takes ~half the screen and squeezes every page.
+
 ### Calendar fixes, fast first sign-in, sign-in skeleton (2026-11-18)
 Owner reported: no schedules visible on the calendar; "Today" should read next month / next week; demo sign-in very
 slow after a long gap; no sign that Sign in was pressed.

@@ -328,6 +328,24 @@
   color: var(--color-ink-soft);
 }
 
+/* "AI-powered outlines · Auto-save drafts" under the empty state's button: one centred row. */
+.empty .featureHint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--color-ink-faint);
+}
+
+.featureHint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .stepsRow {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

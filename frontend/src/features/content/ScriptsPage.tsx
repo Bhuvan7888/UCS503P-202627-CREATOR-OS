@@ -224,8 +224,14 @@ export default function ScriptsPage() {
                   <Plus size={14} /> Create Your First Content
                 </button>
               )}
-              <p className={styles.hint}>
-                <Sparkles size={12} /> AI-powered outlines · <Save size={12} /> Auto-save drafts
+              <p className={styles.featureHint}>
+                <span>
+                  <Sparkles size={12} /> AI-powered outlines
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <Save size={12} /> Auto-save drafts
+                </span>
               </p>
             </div>
           )}
