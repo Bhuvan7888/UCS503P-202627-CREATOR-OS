@@ -4,6 +4,8 @@ import { AlertCircle } from "lucide-react";
 
 export interface ClauseCardProps {
   clauseText: string;
+  /** e.g. "usage_rights" -> shown as "Usage rights" */
+  clauseType?: string | null;
   flagColor: "red" | "yellow" | "green";
   flagReason?: string | null;
   llmExplanation?: string | null;
@@ -14,6 +16,7 @@ export interface ClauseCardProps {
 
 export function ClauseCard({
   clauseText,
+  clauseType,
   flagColor,
   flagReason,
   llmExplanation,
@@ -55,6 +58,11 @@ export function ClauseCard({
         <div className="flex-1">
           <div className="flex items-center gap-[var(--spacing-2)] mb-[var(--spacing-2)]">
             <StatusPill status={`${flagColor.toUpperCase()} FLAG`} variant={getFlagVariant()} />
+            {clauseType && (
+              <span className="text-small text-[var(--color-ink-soft)]">
+                {clauseType.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}
+              </span>
+            )}
             {escalationStatus && (
               <StatusPill
                 status={`Escalation: ${escalationStatus.toUpperCase()}`}

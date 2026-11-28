@@ -16,7 +16,11 @@ from features.contract_intelligence import ClauseInput, ContractIntelligenceServ
 from features.contract_intelligence.dependencies import (
     get_contract_intelligence_service,
 )
-from features.contracts.contract_pdf import extract_text, generate_sample_contract_pdf
+from features.contracts.contract_pdf import (
+    TextSource,
+    generate_sample_contract_pdf,
+    read_contract_text,
+)
 from features.contracts.contract_storage_adapter import SupabaseStorage
 from features.contracts.dependencies import load_accessible_contract
 from features.contracts.models import (
@@ -24,10 +28,11 @@ from features.contracts.models import (
     ContractStatusUpdateRequest,
 )
 from features.contracts.rules import (
+    CONTRACT_MIME,
     MAX_CONTRACT_BYTES,
+    contract_file_kind,
     contract_storage_key,
     deal_stage_after_contract,
-    is_pdf,
 )
 from features.contracts.service import ContractService
 from features.contracts.supabase_repository import SupabaseContractRepo
@@ -39,6 +44,7 @@ from features.messages.supabase_repository import SupabaseMessageRepo
 from shared.errors import ConflictError, InvalidStatusTransition
 from shared.http_errors import map_errors
 from shared.llm.factory import make_llm
+from shared.llm.ocr import OcrPort, make_ocr
 from shared.pagination import clamp_page_size
 from shared.supabase_client import get_supabase_client
 
@@ -94,6 +100,43 @@ def get_storage() -> SupabaseStorage:
     return SupabaseStorage(get_supabase_client(service_role=True))
 
 
+def get_ocr() -> OcrPort | None:
+    return make_ocr()
+
+
+async def _scan_contract_file(
+    contract: Contract,
+    content: bytes,
+    kind: str,
+    service: ContractService,
+    ci_service: ContractIntelligenceService,
+    ocr: OcrPort | None,
+) -> tuple[Contract, TextSource]:
+    """Read the contract's text (its own text layer, else OCR), save it, split it into clauses and flag each one.
+
+    Best-effort: a file with no readable text, or an AI failure, never fails the upload; the contract just stays
+    unscanned until someone scans it again.
+    """
+    source: TextSource = "no_ocr"
+    try:
+        text, source = await read_contract_text(content, kind, CONTRACT_MIME[kind], ocr)
+        if text.strip():
+            # Saved before segmentation so the full text is viewable even if the scan fails below.
+            contract = await service.save_raw_text(contract.id, text)
+            clauses = []
+            try:
+                clauses = await make_llm().segment_clauses(text)
+            except Exception:  # noqa: BLE001 - any AI failure falls back to rule-based segmentation
+                logger.warning("AI clause segmentation unavailable; using fallback segmentation")
+            if not clauses:
+                clauses = fallback_segment_clauses(text)
+            if clauses:
+                await ci_service.scan_contract(contract.id, clauses)
+    except Exception:
+        logger.exception("Automatic contract scan failed for contract %s", contract.id)
+    return contract, source
+
+
 @router.get("/contracts/sample-contract-pdf")
 async def download_sample_contract_pdf():
     pdf_bytes = generate_sample_contract_pdf()
@@ -112,40 +155,24 @@ async def upload_contract(
     storage: SupabaseStorage = Depends(get_storage),
     service: ContractService = Depends(get_contract_service),
     ci_service: ContractIntelligenceService = Depends(get_contract_intelligence_service),
+    ocr: OcrPort | None = Depends(get_ocr),
 ):
     await load_accessible_deal(deal_id, actor)
     content = await file.read()
     if len(content) > MAX_CONTRACT_BYTES:
-        raise HTTPException(status_code=413, detail="This PDF is larger than 10 MB.")
-    if not is_pdf(content):
-        raise HTTPException(status_code=400, detail="Only PDF files can be uploaded as a contract.")
-    path = contract_storage_key(deal_id, file.filename, uuid4().hex[:8])
+        raise HTTPException(status_code=413, detail="This file is larger than 10 MB.")
+    kind = contract_file_kind(content)
+    if kind is None:
+        raise HTTPException(
+            status_code=400, detail="Upload the contract as a PDF or an image (PNG, JPG or WebP)."
+        )
+    path = contract_storage_key(deal_id, file.filename, uuid4().hex[:8], kind)
     uploaded_path = await storage.upload_file("creator-os-assets", path, content)
     contract = await service.create_contract(
         deal_id, uploaded_path, actor.brand_id, actor.actor_id, actor.actor_type
     )
 
-    # Automatic contract scan: best-effort. A PDF with no extractable text
-    # (scanned image) or an LLM/segmentation failure must never fail the upload —
-    # the contract still exists, it's just unscanned until someone retries.
-    try:
-        text = extract_text(content)
-        if text.strip():
-            # Saved unconditionally (before segmentation) so the full text is
-            # always viewable even if clause segmentation/scanning fails below.
-            contract = await service.save_raw_text(contract.id, text)
-            clauses = []
-            try:
-                clauses = await make_llm().segment_clauses(text)
-            except Exception:  # noqa: BLE001 — any AI failure falls back to rule-based segmentation
-                logger.warning("AI clause segmentation unavailable; using fallback segmentation")
-            if not clauses:
-                clauses = fallback_segment_clauses(text)
-            if clauses:
-                await ci_service.scan_contract(contract.id, clauses)
-    except Exception:
-        logger.exception("Automatic contract scan failed for contract %s", contract.id)
-
+    contract, _ = await _scan_contract_file(contract, content, kind, service, ci_service, ocr)
     return contract
 
 
@@ -243,3 +270,43 @@ async def creator_decision(
             f'Changes requested on the contract for "{deal.campaign_name}":\n\n{note}',
         )
     return updated
+
+
+@router.post("/contracts/{id}/rescan", response_model=Contract)
+async def rescan_contract(
+    id: UUID,
+    actor: ActorContext = Depends(get_current_actor),
+    storage: SupabaseStorage = Depends(get_storage),
+    service: ContractService = Depends(get_contract_service),
+    ci_service: ContractIntelligenceService = Depends(get_contract_intelligence_service),
+    ocr: OcrPort | None = Depends(get_ocr),
+):
+    """Scan a contract that has no clauses yet (e.g. a scanned PDF uploaded before OCR existed), from its stored file."""
+    contract = await load_accessible_contract(id, actor)
+    if await ci_service.get_clauses(contract.id):
+        raise HTTPException(status_code=409, detail="This contract has already been scanned.")
+    content = (
+        await storage.download_file("creator-os-assets", contract.file_path)
+        if contract.file_path
+        else None
+    )
+    kind = contract_file_kind(content) if content else None
+    if not content or kind is None:
+        raise HTTPException(status_code=422, detail="The contract file isn't available to scan.")
+    scanned, source = await _scan_contract_file(contract, content, kind, service, ci_service, ocr)
+    if not await ci_service.get_clauses(contract.id):
+        if source == "ocr_failed":
+            raise HTTPException(
+                status_code=503,
+                detail="The document reader is busy right now. Try Scan again in a minute.",
+            )
+        if source == "no_ocr":
+            raise HTTPException(
+                status_code=422,
+                detail="This file has no text layer, and reading scans (OCR) isn't set up on this server.",
+            )
+        raise HTTPException(
+            status_code=422,
+            detail="We couldn't read any text from this file. Upload a clearer scan or a text PDF.",
+        )
+    return scanned

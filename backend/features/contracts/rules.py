@@ -10,12 +10,30 @@ from shared.errors import ConflictError
 MAX_CONTRACT_BYTES = 10 * 1024 * 1024
 
 
-def is_pdf(content: bytes) -> bool:
+# What a contract file may be: a PDF (with or without a text layer) or an image of the contract.
+CONTRACT_MIME = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "webp": "image/webp",
+}
+
+
+def contract_file_kind(content: bytes) -> str | None:
+    """'pdf', 'png', 'jpg' or 'webp' from the file's leading bytes (not its name), else None."""
     # The PDF header may appear anywhere in the first 1 KB (some generators prepend bytes).
-    return b"%PDF-" in content[:1024]
+    if b"%PDF-" in content[:1024]:
+        return "pdf"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "webp"
+    return None
 
 
-def contract_storage_key(deal_id: UUID, filename: str | None, unique: str) -> str:
+def contract_storage_key(deal_id: UUID, filename: str | None, unique: str, ext: str = "pdf") -> str:
     """Storage key for an uploaded contract.
 
     Supabase Storage rejects non-ASCII keys (macOS names often carry an en dash, a curly apostrophe or a
@@ -24,10 +42,12 @@ def contract_storage_key(deal_id: UUID, filename: str | None, unique: str) -> st
     """
     ascii_name = unicodedata.normalize("NFKD", filename or "").encode("ascii", "ignore").decode()
     stem = re.sub(r"[^A-Za-z0-9._-]+", "-", ascii_name)
-    stem = re.sub(r"-+\.", ".", stem).strip("-.")[:100] or "contract"
-    if not stem.lower().endswith(".pdf"):
-        stem += ".pdf"
-    return f"contracts/{deal_id}/{unique}-{stem}"
+    stem = re.sub(r"-+\.", ".", stem).strip("-.")
+    stem = (
+        re.sub(r"\.(pdf|png|jpe?g|webp)$", "", stem, flags=re.IGNORECASE)[:100].strip("-.")
+        or "contract"
+    )
+    return f"contracts/{deal_id}/{unique}-{stem}.{ext}"
 
 
 def is_valid_contract_transition(from_status: str, to_status: str) -> bool:

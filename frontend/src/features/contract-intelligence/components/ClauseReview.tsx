@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, FileText } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, ScanText } from "lucide-react";
 import client from "@/shared/lib/api-client";
+import { errorText } from "@/shared/lib/api-error";
 import { ClauseCard } from "./ClauseCard";
 import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { StatusPill } from "@/shared/components/ui/StatusPill";
@@ -34,19 +35,40 @@ export function ClauseReview({
   const [error, setError] = useState(false);
   const [viewMode, setViewMode] = useState<"flags" | "clean">("flags");
 
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      Promise.all([
+        client.GET("/contracts/{id}", { params: { path: { id } } }),
+        client.GET("/contracts/{contract_id}/clauses", { params: { path: { contract_id: id } } }),
+      ]).then(([contractRes, clausesRes]) => {
+        if (contractRes.error) {
+          setError(true);
+          return;
+        }
+        setContract(contractRes.data ?? null);
+        setClauses(clausesRes.data ?? []);
+      }),
+    [id],
+  );
+
   useEffect(() => {
-    Promise.all([
-      client.GET("/contracts/{id}", { params: { path: { id } } }),
-      client.GET("/contracts/{contract_id}/clauses", { params: { path: { contract_id: id } } }),
-    ]).then(([contractRes, clausesRes]) => {
-      if (contractRes.error) {
-        setError(true);
-        return;
-      }
-      setContract(contractRes.data ?? null);
-      setClauses(clausesRes.data ?? []);
-    });
-  }, [id]);
+    load();
+  }, [load]);
+
+  async function scanAgain() {
+    // reads the stored file again; scanned pages and images go through OCR (can take ~30 s)
+    setScanning(true);
+    setScanError(null);
+    const { error: e } = await client
+      .POST("/contracts/{id}/rescan", { params: { path: { id } } })
+      .catch(() => ({ error: undefined }));
+    if (e !== undefined) setScanError(errorText(e, "Couldn't scan this contract. Try again."));
+    await load();
+    setScanning(false);
+  }
 
   if (error) {
     return (
@@ -61,6 +83,10 @@ export function ClauseReview({
   }
 
   const flaggedClauses = clauses.filter((c) => c.flag === "red" || c.flag === "yellow");
+  const greenCount = clauses.filter((c) => c.flag === "green").length;
+  // red first, then yellow, then green; document order within each
+  const rank = { red: 0, yellow: 1, green: 2 } as Record<string, number>;
+  const ordered = [...clauses].sort((a, b) => (rank[a.flag] ?? 3) - (rank[b.flag] ?? 3));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
@@ -119,8 +145,7 @@ export function ClauseReview({
             }}
             onClick={() => setViewMode("flags")}
           >
-            🚩 Flagged Clauses Review{" "}
-            {flaggedClauses.length > 0 ? `(${flaggedClauses.length})` : ""}
+            🚩 Clause Review {clauses.length > 0 ? `(${clauses.length})` : ""}
           </button>
           <button
             type="button"
@@ -184,7 +209,8 @@ export function ClauseReview({
                 textAlign: "center",
               }}
             >
-              Full text is not available for this contract.
+              No text yet: this file hasn&apos;t been read. Switch to Clause Review and use
+              &quot;Scan again&quot;.
             </div>
           )}
         </div>
@@ -219,50 +245,83 @@ export function ClauseReview({
               </div>
             ) : (
               <div style={{ fontSize: "12px", color: "var(--color-ink-faint)" }}>
-                Full text isn&apos;t available for this contract.
+                No text yet: this file hasn&apos;t been read. Use &quot;Scan again&quot; on the
+                right.
               </div>
             )}
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              <div className="lbl">Flagged clauses</div>
-              {flaggedClauses.length === 0 ? (
+              <div className="lbl">
+                Clauses
+                {clauses.length > 0 &&
+                  ` (${clauses.length}): ${flaggedClauses.length} red · ${greenCount} green`}
+              </div>
+              {clauses.length === 0 ? (
                 <div
                   className="mtile"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "12px",
-                    padding: "16px",
-                    borderLeft: "4px solid var(--color-success)",
-                  }}
+                  style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "16px" }}
                 >
-                  <CheckCircle2
-                    size={20}
-                    style={{ color: "var(--color-success)", flexShrink: 0 }}
-                  />
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--color-ink)" }}>
-                      No Risky Clauses Detected
-                    </div>
-                    <div
-                      style={{ fontSize: "12px", color: "var(--color-ink-soft)", marginTop: "2px" }}
-                    >
-                      All clauses passed standard creator protection checks.
-                    </div>
+                  <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--color-ink)" }}>
+                    Not scanned yet
                   </div>
+                  <div style={{ fontSize: "12px", color: "var(--color-ink-soft)" }}>
+                    No text could be read from this file when it was uploaded (for example a scanned
+                    or photographed contract). Scan it again: images and scanned pages are read with
+                    OCR, then every clause is checked.
+                  </div>
+                  {scanError && (
+                    <div role="alert" style={{ fontSize: "12px", color: "var(--color-danger)" }}>
+                      {scanError}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-row"
+                    style={{ alignSelf: "flex-start" }}
+                    disabled={scanning}
+                    onClick={scanAgain}
+                  >
+                    <ScanText size={14} /> {scanning ? "Reading the document…" : "Scan again"}
+                  </button>
                 </div>
               ) : (
-                flaggedClauses.map((clause) => (
-                  <ClauseCard
-                    key={clause.id}
-                    clauseText={clause.raw_text}
-                    flagColor={clause.flag}
-                    flagReason={clause.flag_reason_code}
-                    llmExplanation={clause.llm_explanation}
-                  />
-                ))
+                <>
+                  {flaggedClauses.length === 0 && (
+                    <div
+                      className="mtile"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "12px",
+                        padding: "16px",
+                        borderLeft: "4px solid var(--color-success)",
+                      }}
+                    >
+                      <CheckCircle2
+                        size={20}
+                        style={{ color: "var(--color-success)", flexShrink: 0 }}
+                      />
+                      <div style={{ fontSize: "12px", color: "var(--color-ink-soft)" }}>
+                        <strong style={{ color: "var(--color-ink)" }}>
+                          No risky clauses found.
+                        </strong>{" "}
+                        All {clauses.length} clauses passed the creator-protection checks.
+                      </div>
+                    </div>
+                  )}
+                  {ordered.map((clause) => (
+                    <ClauseCard
+                      key={clause.id}
+                      clauseText={clause.raw_text}
+                      clauseType={clause.clause_type}
+                      flagColor={clause.flag}
+                      flagReason={clause.flag_reason_code}
+                      llmExplanation={clause.llm_explanation}
+                    />
+                  ))}
+                </>
               )}
             </div>
 

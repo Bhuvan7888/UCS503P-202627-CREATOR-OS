@@ -147,8 +147,12 @@ test("brand: every page loads and every main action works", async ({ page }) => 
   await page.getByRole("link", { name: "Review clauses" }).click();
   await page.waitForURL(/\/clauses$/);
   await expectSettled(page);
+  // every clause is listed, red and green (the sample has perpetual rights + unlimited revisions)
+  await expect(page.getByText(/Clauses \(\d+\): 2 red · \d+ green/)).toBeVisible();
+  await expect(page.getByText("GREEN FLAG").first()).toBeVisible();
   await page.getByRole("button", { name: /Clean Contract View/ }).click();
-  await page.getByRole("button", { name: /Flagged Clauses Review/ }).click();
+  await expect(page.getByText(/USAGE RIGHTS/).first()).toBeVisible();
+  await page.getByRole("button", { name: /Clause Review/ }).click();
 
   // The section pages list what the deal page created, linking back to the deal
   for (const path of ["/contracts", "/deliverables", "/payments"]) {
@@ -669,7 +673,7 @@ test("creator: contracts with the red-flag clause review in the workspace", asyn
   await page.waitForURL(new RegExp(`${base}/contracts/[0-9a-f-]{36}$`));
   await expectSettled(page);
   await page.getByRole("button", { name: /Clean Contract View/ }).click();
-  await page.getByRole("button", { name: /Flagged Clauses Review/ }).click();
+  await page.getByRole("button", { name: /Clause Review/ }).click();
   await expect(page.getByRole("link", { name: "Contracts", exact: true })).toHaveAttribute(
     "class",
     /on/,
@@ -735,6 +739,40 @@ test("contract: brand uploads from Contracts, creator asks for changes then acce
   await expect(row.first()).toBeVisible();
   expect(brandProblems).toEqual([]);
   expect(creatorProblems).toEqual([]);
+});
+
+test("contract: an image that can't be read says so and offers a rescan", async ({ page }) => {
+  // demo mode has no Gemini key, so OCR is off: the image is stored but not scanned
+  const problems = watchForProblems(page, [/422 POST \/contracts\/[0-9a-f-]+\/rescan/]);
+  await loginWithDemo(page, "brand", "1. Mamaearth");
+  await page.goto(`${WEB}/contracts`);
+  await expectSettled(page);
+  const upload = page.getByRole("region", { name: "Upload a contract" });
+  await upload
+    .getByRole("combobox")
+    .selectOption({ label: "Protein-Infused Face Wash · Rohan Mehta" });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await upload
+    .locator('input[name="file"]')
+    .setInputFiles({ name: `Photo ${RUN}.png`, mimeType: "image/png", buffer: png });
+  await upload.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(upload.getByText(/Uploaded and scanned/)).toBeVisible({ timeout: 60_000 });
+  // newest contract for the deal: the one without clauses
+  const row = page
+    .locator("tr", { hasText: "Protein-Infused Face Wash" })
+    .filter({ hasText: "Draft" })
+    .first();
+  await row.getByRole("link", { name: "Review clauses →" }).click();
+  await page.waitForURL(/\/clauses$/);
+  await expect(page.getByText("Not scanned yet")).toBeVisible();
+  await page.getByRole("button", { name: "Scan again" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: /isn't available to scan/ }),
+  ).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test("team: invite a script writer, permissions shape their workspace, owner sees the audit log", async ({

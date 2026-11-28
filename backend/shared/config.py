@@ -7,6 +7,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
+def _real_key(key: str) -> bool:
+    key = key.strip()
+    return bool(key) and "dummy" not in key.lower() and not key.startswith("your-")
+
+
 class Settings(BaseSettings):
     SUPABASE_URL: str
     SUPABASE_SERVICE_ROLE_KEY: str
@@ -34,12 +39,12 @@ class Settings(BaseSettings):
     @property
     def ai_configured(self) -> bool:
         """A real Groq or Gemini key is set (not empty or the .env.example placeholder)."""
+        return _real_key(self.GROQ_API_KEY) or _real_key(self.GEMINI_API_KEY)
 
-        def real(key: str) -> bool:
-            key = key.strip()
-            return bool(key) and "dummy" not in key.lower() and not key.startswith("your-")
-
-        return real(self.GROQ_API_KEY) or real(self.GEMINI_API_KEY)
+    @property
+    def gemini_configured(self) -> bool:
+        """A real Gemini key is set (OCR needs Gemini's document vision, whichever LLM writes text)."""
+        return _real_key(self.GEMINI_API_KEY)
 
     @property
     def is_production(self) -> bool:

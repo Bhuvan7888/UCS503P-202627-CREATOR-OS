@@ -101,8 +101,14 @@ export default function ContractsPage() {
             </select>
           </label>
           <label>
-            Contract (PDF, up to 10 MB)
-            <input name="file" type="file" accept="application/pdf" required className="field" />
+            Contract (PDF or image, up to 10 MB)
+            <input
+              name="file"
+              type="file"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              required
+              className="field"
+            />
           </label>
           {/* the upload also runs the red-flag clause scan, which can take a few seconds */}
           <button className="btn btn-row" type="submit" disabled={uploading}>

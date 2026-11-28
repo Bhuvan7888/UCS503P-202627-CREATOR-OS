@@ -1,5 +1,6 @@
 import io
 import logging
+from typing import Literal
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -9,6 +10,8 @@ from pypdf.generic import (
     NameObject,
     NumberObject,
 )
+
+from shared.llm.ocr import OcrPort
 
 logger = logging.getLogger(__name__)
 
@@ -93,3 +96,27 @@ ET"""
     buf = io.BytesIO()
     writer.write(buf)
     return buf.getvalue()
+
+
+TextSource = Literal["text", "ocr", "ocr_failed", "no_ocr"]
+
+
+async def read_contract_text(
+    content: bytes, kind: str, mime_type: str, ocr: OcrPort | None
+) -> tuple[str, TextSource]:
+    """The contract's text and where it came from.
+
+    "text": the PDF's own text layer. "ocr": a scanned/photographed PDF or an image, transcribed by OCR.
+    "ocr_failed": OCR was tried and errored (e.g. the provider was busy). "no_ocr": no text layer and no OCR set up.
+    In the last two cases the text is "" and the contract stays unscanned.
+    """
+    text = extract_text(content) if kind == "pdf" else ""
+    if text.strip():
+        return text, "text"
+    if ocr is None:
+        return "", "no_ocr"
+    try:
+        return await ocr.transcribe(content, mime_type), "ocr"
+    except Exception:
+        logger.warning("OCR failed for an uploaded contract", exc_info=True)
+        return "", "ocr_failed"

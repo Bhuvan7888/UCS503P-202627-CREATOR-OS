@@ -27,7 +27,7 @@ backend/
 │   ├── config.py  errors.py  http_errors.py  pagination.py
 │   ├── email/              email port + Resend adapter (escalations, invitations)
 │   ├── supabase_client.py  supabase_query.py
-│   └── llm/                LLM port, Gemini + Groq adapters, factory.make_llm() picks one
+│   └── llm/                LLM port, Gemini + Groq adapters, factory.make_llm() picks one; ocr.py (Gemini OCR for scanned contracts)
 ├── scripts/                dev scripts: `uv run python -m scripts.<name>`
 └── tests/
     ├── features/<feature>/ unit and API tests per feature

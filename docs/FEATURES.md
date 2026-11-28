@@ -139,9 +139,10 @@ sample contract PDF.
   - `rules.py`: status transitions; upload rules (`is_pdf`, `MAX_CONTRACT_BYTES` = 10 MB, `contract_storage_key`);
     the creator's answer (`creator_decision`) and the deal stage that follows (`deal_stage_after_contract`)
   - `contract_pdf.py`: text extraction and the sample PDF
-- **Upload rules:** only real PDFs (checked by the `%PDF-` header, not the file extension) up to 10 MB; anything else is
-  refused with 400/413 and a message the deal page shows. Files are stored as
-  `contracts/{deal_id}/{8 random hex}-{ASCII name}.pdf`: Supabase Storage rejects non-ASCII keys (macOS names often
+- **Upload rules:** a PDF (with or without a text layer) or an image of the contract (PNG, JPG, WebP), recognised by
+  the file's leading bytes, not its name, up to 10 MB (`rules.contract_file_kind`); anything else is refused with
+  400/413 and a message the page shows. Files are stored as
+  `contracts/{deal_id}/{8 random hex}-{ASCII name}.{pdf|png|jpg|webp}`: Supabase Storage rejects non-ASCII keys (macOS names often
   contain "–", "’" or a narrow no-break space) and cuts a key at `#`, and the random prefix stops a same-named upload
   from overwriting an earlier contract's file.
   - `contract_storage_adapter.py`: Supabase Storage
@@ -164,8 +165,14 @@ Rule-based red-flag clause scanning, LLM clause explanations (with canned fallba
   - `models.py`
   - `repository.py`, `supabase_repository.py`
 - **How a contract is evaluated** (runs inside the brand's upload, `contracts/router.py::upload_contract`):
-  1. **Text:** `pypdf` reads the PDF's embedded text (`contract_pdf.extract_text`). **There is no OCR**: a scanned or
-     image-only PDF yields no text, so the contract is saved but not scanned (its clause page stays empty).
+  1. **Text** (`contract_pdf.read_contract_text`): `pypdf` reads a PDF's own text layer. A scanned/photographed PDF or
+     an image has none, so it goes to **OCR** (`shared/llm/ocr.py`, `GeminiOcr`): Gemini reads the PDF or image
+     natively and transcribes it (~10–20 s a page), retrying on the fallback model when the main one is busy
+     ("503 high demand"). OCR needs `GEMINI_API_KEY` even while Groq writes everything else (the Groq account has no
+     vision model, and Render's free instance can't run a local OCR engine). If OCR is missing or fails, the
+     contract is saved unscanned; **Scan again** (`POST /contracts/{id}/rescan`, brand or creator on the deal) reads
+     the stored file again and explains failures (503 reader busy, 422 no OCR / no readable text, 409 already
+     scanned).
   2. **Clauses:** the LLM (Gemini or Groq, `segment_clauses`) splits the text into clauses and labels each type; if
      AI is unavailable, `fallback_segment_clauses` splits on numbered headings ("1.", "Section 2", "Clause 3",
      "ARTICLE 4") and labels types by keywords.
@@ -174,7 +181,11 @@ Rule-based red-flag clause scanning, LLM clause explanations (with canned fallba
      decides a flag.
   4. **Explanation:** red clauses get a plain-language explanation (canned text, or the LLM via
      `clause_explanation_service`); a person then escalates and decides (cleared / amended / rejected).
-  5. **Creators** see the same clause cards for contracts on their deals (`GET /contracts/{id}/clauses`, workspace
+  5. **Review screen** (`components/ClauseReview.tsx`): every clause is listed, red first, each with its type and
+     a GREEN/RED flag ("Clauses (5): 2 red · 3 green"); "No risky clauses found" only when clauses were checked and
+     none are red; a contract with no clauses shows "Not scanned yet" with **Scan again**. The Clean Contract View
+     shows the full text (including OCR text).
+  6. **Creators** see the same clause cards for contracts on their deals (`GET /contracts/{id}/clauses`, workspace
      → Contracts → Review & answer), with the accept / request-changes panel (`components/CreatorDecision.tsx`, passed
      to the shared `ClauseReview` through its `renderActions` slot); the scan is not re-run on their side.
 - **Shared code used:** `shared/llm/*`, `shared/email/*` (escalation emails)

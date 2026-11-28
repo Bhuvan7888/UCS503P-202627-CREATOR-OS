@@ -21,6 +21,12 @@ class SupabaseStorage:
         )
         return path
 
+    async def download_file(self, bucket: str, path: str) -> bytes | None:
+        """The stored file, or None in demo mode (demo uploads aren't stored)."""
+        if is_demo_mode():
+            return None
+        return await asyncio.to_thread(self.client.storage.from_(bucket).download, path)
+
     async def get_signed_url(self, bucket: str, path: str, expires_in: int = 3600) -> str:
         if is_demo_mode():
             return f"https://example.com/{path}"

@@ -42,6 +42,7 @@ API_CONTRACT: list[tuple[str, str, str]] = [
     ("GET", "/contracts", "actor"),
     ("PATCH", "/contracts/{id}/status", "brand"),
     ("POST", "/contracts/{id}/creator-decision", "actor"),
+    ("POST", "/contracts/{id}/rescan", "actor"),
     ("GET", "/deliverables", "actor"),
     ("POST", "/deals/{deal_id}/deliverables", "brand"),
     ("PATCH", "/deliverables/{id}/status", "actor"),
