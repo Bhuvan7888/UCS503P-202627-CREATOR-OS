@@ -337,6 +337,27 @@ export interface paths {
         patch: operations["update_contract_status_contracts__id__status_patch"];
         trace?: never;
     };
+    "/contracts/{id}/creator-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creator Decision
+         * @description Creator: accept the contract (deal moves to in production) or ask for changes (back to draft; the note
+         *     goes to the brand in Chat).
+         */
+        post: operations["creator_decision_contracts__id__creator_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deliverables": {
         parameters: {
             query?: never;
@@ -2188,6 +2209,16 @@ export interface components {
             total_followers: number;
             /** As Of */
             as_of: string | null;
+        };
+        /** CreatorDecisionRequest */
+        CreatorDecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept" | "request_changes";
+            /** Note */
+            note?: string | null;
         };
         /** CreatorLoginRequest */
         CreatorLoginRequest: {
@@ -4249,6 +4280,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ContractStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    creator_decision_contracts__id__creator_decision_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatorDecisionRequest"];
             };
         };
         responses: {

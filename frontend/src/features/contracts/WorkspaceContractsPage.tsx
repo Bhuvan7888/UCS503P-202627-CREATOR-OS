@@ -14,6 +14,14 @@ import styles from "./workspace-contracts.module.css";
 type Contract = components["schemas"]["Contract"];
 type PlatformDeal = components["schemas"]["PlatformDeal"];
 
+/** Where a contract stands, from the creator's side. */
+function creatorLabel(status: string, creatorStatus?: string | null): string {
+  if (status === "signed") return "Accepted";
+  if (status === "pending_review") return "Red flags: your answer needed";
+  if (status === "void") return "Void";
+  return creatorStatus === "ongoing" ? "Changes requested" : "Awaiting your answer";
+}
+
 /** Creator workspace: contracts brands uploaded for their Creator OS deals, each with a red-flag clause scan. */
 export default function WorkspaceContractsPage() {
   const { workspace, base } = useWorkspace();
@@ -72,11 +80,11 @@ export default function WorkspaceContractsPage() {
                   </small>
                 </span>
                 <StatusPill
-                  status={c.status.replace(/_/g, " ")}
+                  status={creatorLabel(c.status, c.creator_status)}
                   variant={contractStatusVariant(c.status)}
                 />
                 <Link href={`${base}/contracts/${c.id}`} className="btn btn-outline">
-                  Review clauses
+                  Review &amp; answer
                 </Link>
               </li>
             );

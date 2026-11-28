@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from features.activity_log import ActivityLog, ActivityLogRepo
 from features.contracts.models import Contract, ContractStatusUpdateRequest
 from features.contracts.repository import ContractRepo
-from features.contracts.rules import is_valid_contract_transition
+from features.contracts.rules import CreatorDecision, creator_decision, is_valid_contract_transition
 from shared.errors import InvalidStatusTransition
 
 
@@ -89,4 +89,32 @@ class ContractService:
         )
         await self.activity_log_repo.create(log)
 
+        return updated
+
+    async def creator_decide(
+        self, contract: Contract, decision: CreatorDecision, brand_id: UUID, actor_id: UUID
+    ) -> Contract:
+        """The creator accepts the contract or asks for changes (raises ConflictError when it can't be answered)."""
+        status, creator_status = creator_decision(contract.status, decision)
+        updated = await self.contract_repo.update_creator_response(
+            contract.id, status, creator_status
+        )
+        await self.activity_log_repo.create(
+            ActivityLog(
+                id=uuid4(),
+                brand_id=brand_id,
+                deal_id=contract.deal_id,
+                actor_type="creator",
+                actor_label=str(actor_id),
+                action="contract_accepted"
+                if decision == "accept"
+                else "contract_changes_requested",
+                metadata={
+                    "contract_id": str(contract.id),
+                    "from_status": contract.status,
+                    "to_status": status,
+                },
+                created_at=datetime.now(UTC),
+            )
+        )
         return updated

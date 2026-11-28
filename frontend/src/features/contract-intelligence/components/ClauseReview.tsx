@@ -9,6 +9,7 @@ import { EmptyState } from "@/shared/components/ui/EmptyState";
 import { StatusPill } from "@/shared/components/ui/StatusPill";
 import type { components } from "@/shared/lib/api-types";
 import { contractStatusVariant } from "@/shared/lib/status-variants";
+import { CONTRACT_STATUS_LABEL } from "@/features/contracts";
 import { HighlightedText } from "./HighlightedText";
 
 type Contract = components["schemas"]["Contract"];
@@ -18,7 +19,16 @@ type ClauseCardOut = components["schemas"]["ClauseCardOut"];
  * A contract with its red-flag clause scan: flagged clauses with AI explanations, or the clean contract.
  * Used by the brand app (/contracts/[id]/clauses) and the creator workspace (/dashboard/[ws]/contracts/[id]).
  */
-export function ClauseReview({ id, backHref }: { id: string; backHref: string }) {
+export function ClauseReview({
+  id,
+  backHref,
+  renderActions,
+}: {
+  id: string;
+  backHref: string;
+  /** Shown under the header, e.g. the creator's accept / request-changes panel. */
+  renderActions?: (contract: Contract, update: (c: Contract) => void) => React.ReactNode;
+}) {
   const [contract, setContract] = useState<Contract | null | undefined>(undefined);
   const [clauses, setClauses] = useState<ClauseCardOut[]>([]);
   const [error, setError] = useState(false);
@@ -79,7 +89,7 @@ export function ClauseReview({ id, backHref }: { id: string; backHref: string })
             <ArrowLeft size={15} /> Back to contracts
           </Link>
           <StatusPill
-            status={contract.status.replace(/_/g, " ")}
+            status={CONTRACT_STATUS_LABEL[contract.status] ?? contract.status.replace(/_/g, " ")}
             variant={contractStatusVariant(contract.status)}
           />
         </div>
@@ -131,6 +141,8 @@ export function ClauseReview({ id, backHref }: { id: string; backHref: string })
           </button>
         </div>
       </div>
+
+      {renderActions?.(contract, setContract)}
 
       {viewMode === "clean" ? (
         <div

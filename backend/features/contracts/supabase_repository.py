@@ -77,3 +77,11 @@ class SupabaseContractRepo(DemoFallbackMixin):
             self.client.table("contracts").update({"raw_text": raw_text}).eq("id", str(id))
         )
         return Contract.model_validate(res.data[0])
+
+    async def update_creator_response(self, id: UUID, status: str, creator_status: str) -> Contract:
+        res = await run_query(
+            self.client.table("contracts")
+            .update({"status": status, "creator_status": creator_status})
+            .eq("id", str(id))
+        )
+        return Contract.model_validate(res.data[0])

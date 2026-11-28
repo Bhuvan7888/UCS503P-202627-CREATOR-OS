@@ -71,8 +71,10 @@ Both shells and every page use the shared look in `shared/components/shell/` (`s
 tabs, `page.module.css` for KPI cards, cards, lists, tables, filters and forms, `PageHeader` for the breadcrumb/title
 row). Brand pages read their lists through `shared/lib/brand-queries.ts` (`useDeals`, `useCreators`, `useContracts`,
 `useDeliverables`, `usePayments`): one cached copy per list shared by every brand page, so moving between pages is
-instant. **The deal page (`/deals/[id]`) is the only place a brand creates or changes contracts, deliverables and
-invoices**; Contracts / Deliverables / Payments are filterable read-only lists that link to the deal. Brand ↔ creator
+instant. **The deal page (`/deals/[id]`) is where a brand changes contracts, deliverables and invoices**; Contracts /
+Deliverables / Payments are filterable lists that link to the deal (Contracts also has an "Upload a contract" form that
+posts to the same `POST /deals/{deal_id}/contracts`). The creator answers a contract (accept / request changes) on
+their clause review page (`POST /contracts/{id}/creator-decision`). Brand ↔ creator
 chat is one component (`features/messages/components/ChatView.tsx`) used by the brand `/chat` page and the creator
 `/dashboard/[workspace]/messages` page; a creator connects to a brand by entering the brand's invite code in
 Settings → Brands (`POST /creators/me/link-brand`) and edits the handle and niche brands see there (`PATCH /creators/me`). Follower numbers are entered per platform,

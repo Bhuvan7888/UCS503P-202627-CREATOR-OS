@@ -2,7 +2,10 @@
 
 import re
 import unicodedata
+from typing import Literal
 from uuid import UUID
+
+from shared.errors import ConflictError
 
 MAX_CONTRACT_BYTES = 10 * 1024 * 1024
 
@@ -49,3 +52,34 @@ def is_valid_contract_transition(from_status: str, to_status: str) -> bool:
         return True
 
     return False
+
+
+CreatorDecision = Literal["accept", "request_changes"]
+
+
+def creator_decision(status: str, decision: CreatorDecision) -> tuple[str, str]:
+    """(new contract status, creator_status) after the creator answers a contract.
+
+    Accept -> signed (shown as "Accepted"); request changes -> back to draft for the brand to revise. Flagged
+    contracts (pending_review) can be answered too: pushing back on red flags is the point, and accepting one is the
+    creator's informed choice (the rules only flag). A voided contract can't be answered, and an accepted one can't
+    be accepted again. creator_status uses the existing values: completed = accepted, ongoing = changes requested.
+    """
+    if status == "void":
+        raise ConflictError("The brand voided this contract.")
+    if decision == "accept":
+        if status == "signed":
+            raise ConflictError("You already accepted this contract.")
+        return "signed", "completed"
+    return "draft", "ongoing"
+
+
+def deal_stage_after_contract(deal_status: str, from_status: str, to_status: str) -> str | None:
+    """The deal stage that follows a contract status change (same rule as the brand's deal page)."""
+    if to_status == "signed":
+        return "in_production"
+    if from_status == "signed" and to_status == "uploaded":
+        return "contracted"
+    if to_status == "draft" and deal_status in ("in_production", "contracted"):
+        return "negotiating"
+    return None

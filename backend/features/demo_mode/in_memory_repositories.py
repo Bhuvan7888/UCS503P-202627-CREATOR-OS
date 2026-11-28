@@ -236,6 +236,13 @@ class DemoContractRepo:
         contract.updated_at = datetime.now(UTC)
         return contract
 
+    async def update_creator_response(self, id: UUID, status: str, creator_status: str) -> Contract:
+        contract = self.data[id]
+        contract.status = status
+        contract.creator_status = creator_status
+        contract.updated_at = datetime.now(UTC)
+        return contract
+
 
 class DemoDeliverableRepo:
     def __init__(self):

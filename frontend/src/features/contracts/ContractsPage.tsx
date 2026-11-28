@@ -2,15 +2,22 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { FileText } from "lucide-react";
+import { FileText, Upload } from "lucide-react";
 import { PageHeader } from "@/shared/components/shell/PageHeader";
 import { StatusPill } from "@/shared/components/ui/StatusPill";
+import { postWithSession } from "@/shared/lib/api-client";
 import { nameById, useContracts, useCreators, useDeals } from "@/shared/lib/brand-queries";
 import { contractStatusVariant } from "@/shared/lib/status-variants";
 import page from "@/shared/components/shell/page.module.css";
 import { CONTRACT_STATUS_LABEL } from "./constants/contract-status";
 
-/** Brand: every contract across deals. Uploads and status changes happen on the deal page. */
+/** What the creator did with the contract (`creator_status`: completed = accepted, ongoing = changes requested). */
+const CREATOR_RESPONSE: Record<string, string> = {
+  completed: "Accepted",
+  ongoing: "Changes requested",
+};
+
+/** Brand: every contract across deals, with an upload form; status changes happen on the deal page. */
 export default function ContractsPage() {
   const contracts = useContracts();
   const creators = useCreators().data;
@@ -18,6 +25,31 @@ export default function ContractsPage() {
   const names = nameById(creators);
   const [creator, setCreator] = useState("all");
   const [status, setStatus] = useState("all");
+  const [uploadDeal, setUploadDeal] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+
+  async function upload(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formEl = e.currentTarget;
+    const file = (formEl.elements.namedItem("file") as HTMLInputElement).files?.[0];
+    if (!file || !uploadDeal) return;
+    setUploading(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    const res = await postWithSession(`/deals/${uploadDeal}/contracts`, file).catch(() => null);
+    setUploading(false);
+    if (!res?.ok) {
+      // the API explains refusals ("Only PDF files…", "larger than 10 MB")
+      const detail = res && (await res.json().catch(() => null))?.detail;
+      setUploadError(typeof detail === "string" ? detail : "Couldn't upload the contract.");
+      return;
+    }
+    formEl.reset();
+    setUploadNotice("Uploaded and scanned. The creator can now review and accept it.");
+    await contracts.refresh();
+  }
 
   const dealOf = (dealId?: string | null) => deals?.find((d) => d.id === dealId);
   const visible = (contracts.data ?? []).filter(
@@ -32,13 +64,52 @@ export default function ContractsPage() {
         base="/brand"
         icon={FileText}
         title="Contracts"
-        subtitle="Contracts across your deals — open a deal to upload or change one"
+        subtitle="Upload a contract for a creator, and track who has accepted"
       />
       {contracts.error && !contracts.data && (
         <p className={page.errorBox} role="alert">
           Couldn&apos;t load contracts. Try refreshing.
         </p>
       )}
+      <section className={page.card} aria-label="Upload a contract" style={{ marginBottom: 16 }}>
+        <h2>Upload a contract</h2>
+        {uploadNotice && (
+          <p className={page.notice} role="status">
+            {uploadNotice}
+          </p>
+        )}
+        {uploadError && (
+          <p className={page.errorBox} role="alert">
+            {uploadError}
+          </p>
+        )}
+        <form className={page.inlineForm} onSubmit={upload}>
+          <label>
+            Deal
+            <select
+              className="field"
+              required
+              value={uploadDeal}
+              onChange={(e) => setUploadDeal(e.target.value)}
+            >
+              <option value="">Choose a deal…</option>
+              {(deals ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.campaign_name} · {names[d.creator_id] ?? "creator"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Contract (PDF, up to 10 MB)
+            <input name="file" type="file" accept="application/pdf" required className="field" />
+          </label>
+          {/* the upload also runs the red-flag clause scan, which can take a few seconds */}
+          <button className="btn btn-row" type="submit" disabled={uploading}>
+            <Upload size={14} /> {uploading ? "Uploading & scanning…" : "Upload"}
+          </button>
+        </form>
+      </section>
       <div className={page.filters}>
         <select
           className="field"
@@ -74,6 +145,7 @@ export default function ContractsPage() {
               <th>Deal</th>
               <th>Creator</th>
               <th>Status</th>
+              <th>Creator response</th>
               <th>Uploaded</th>
               <th>Clauses</th>
             </tr>
@@ -93,6 +165,10 @@ export default function ContractsPage() {
                       variant={contractStatusVariant(c.status)}
                     />
                   </td>
+                  <td>
+                    {CREATOR_RESPONSE[c.creator_status ?? ""] ??
+                      (c.status === "signed" ? "Marked accepted by you" : "Not answered yet")}
+                  </td>
                   <td>{new Date(c.created_at).toLocaleDateString()}</td>
                   <td>
                     <Link href={`/contracts/${c.id}/clauses`}>Review clauses →</Link>
@@ -108,7 +184,7 @@ export default function ContractsPage() {
               ? "Loading…"
               : contracts.data.length
                 ? "No contracts match these filters."
-                : "No contracts yet — upload one from a deal."}
+                : "No contracts yet. Upload one above."}
           </p>
         )}
       </div>

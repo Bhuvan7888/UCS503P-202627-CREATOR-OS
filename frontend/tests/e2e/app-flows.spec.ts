@@ -665,7 +665,7 @@ test("creator: contracts with the red-flag clause review in the workspace", asyn
   await page.getByRole("link", { name: "Contracts", exact: true }).click();
   await page.waitForURL(`${WEB}${base}/contracts`);
   await expectSettled(page);
-  await page.getByRole("link", { name: "Review clauses" }).first().click();
+  await page.getByRole("link", { name: "Review & answer" }).first().click();
   await page.waitForURL(new RegExp(`${base}/contracts/[0-9a-f-]{36}$`));
   await expectSettled(page);
   await page.getByRole("button", { name: /Clean Contract View/ }).click();
@@ -677,6 +677,64 @@ test("creator: contracts with the red-flag clause review in the workspace", asyn
   await page.getByRole("link", { name: /Back to contracts/ }).click();
   await page.waitForURL(`${WEB}${base}/contracts`);
   expect(problems).toEqual([]);
+});
+
+test("contract: brand uploads from Contracts, creator asks for changes then accepts", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000); // the upload waits for the clause scan
+  const brandPage = await (await browser.newContext()).newPage();
+  const brandProblems = watchForProblems(brandPage);
+  await loginWithDemo(brandPage, "brand", "1. Mamaearth");
+  await brandPage.goto(`${WEB}/contracts`);
+  await expectSettled(brandPage);
+  const upload = brandPage.getByRole("region", { name: "Upload a contract" });
+  await upload
+    .getByRole("combobox")
+    .selectOption({ label: "Protein-Infused Face Wash · Rohan Mehta" });
+  const pdf = await (await brandPage.request.get(`${API}/contracts/sample-contract-pdf`)).body();
+  // a macOS-style name with an en dash used to fail in storage
+  await upload.locator('input[name="file"]').setInputFiles({
+    name: `Agreement \u2013 ${RUN}.pdf`,
+    mimeType: "application/pdf",
+    buffer: pdf,
+  });
+  await upload.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(upload.getByText(/Uploaded and scanned/)).toBeVisible({ timeout: 60_000 });
+
+  const creatorPage = await (await browser.newContext()).newPage();
+  const creatorProblems = watchForProblems(creatorPage);
+  await loginWithDemo(creatorPage, "creator", "2. Rohan Mehta (Mamaearth)");
+  const base = new URL(creatorPage.url()).pathname;
+  await creatorPage.goto(`${WEB}${base}/contracts`);
+  await expectSettled(creatorPage);
+  await creatorPage
+    .locator("li", { hasText: "Red flags: your answer needed" })
+    .first()
+    .getByRole("link", { name: "Review & answer" })
+    .click();
+  const answer = creatorPage.getByRole("region", { name: "Your answer" });
+  await expect(answer.getByRole("button", { name: "Accept anyway" })).toBeVisible();
+  await answer.getByRole("button", { name: "Request changes" }).click();
+  await expect(answer.getByRole("button", { name: "Send to brand" })).toBeDisabled();
+  await answer
+    .getByLabel("What should change?")
+    .fill("Remove perpetual usage rights; two revision rounds.");
+  await answer.getByRole("button", { name: "Send to brand" }).click();
+  await expect(answer.getByText(/The brand got your note in Chat/)).toBeVisible();
+  await expect(answer.getByText(/You asked for changes/)).toBeVisible();
+  await answer.getByRole("button", { name: "Accept contract" }).click();
+  await expect(answer.getByText(/Contract accepted/)).toBeVisible();
+
+  await brandPage.reload();
+  await expectSettled(brandPage);
+  // the "Creator response" column (4th) of the new contract reads Accepted
+  const row = brandPage
+    .locator("tr", { hasText: "Protein-Infused Face Wash" })
+    .filter({ has: brandPage.locator("td:nth-child(4)", { hasText: /^Accepted$/ }) });
+  await expect(row.first()).toBeVisible();
+  expect(brandProblems).toEqual([]);
+  expect(creatorProblems).toEqual([]);
 });
 
 test("team: invite a script writer, permissions shape their workspace, owner sees the audit log", async ({

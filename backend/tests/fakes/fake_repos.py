@@ -155,6 +155,12 @@ class FakeContractRepo:
         contract.raw_text = raw_text
         return contract
 
+    async def update_creator_response(self, id: UUID, status: str, creator_status: str) -> Contract:
+        contract = self.data[id]
+        contract.status = status
+        contract.creator_status = creator_status
+        return contract
+
 
 class FakeDeliverableRepo:
     def __init__(self):

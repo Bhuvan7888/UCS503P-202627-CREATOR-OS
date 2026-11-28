@@ -1,8 +1,10 @@
 import logging
 import re
+from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
 
 from features.activity_log.supabase_repository import SupabaseActivityLogRepo
 from features.auth.dependencies import (
@@ -21,11 +23,20 @@ from features.contracts.models import (
     Contract,
     ContractStatusUpdateRequest,
 )
-from features.contracts.rules import MAX_CONTRACT_BYTES, contract_storage_key, is_pdf
+from features.contracts.rules import (
+    MAX_CONTRACT_BYTES,
+    contract_storage_key,
+    deal_stage_after_contract,
+    is_pdf,
+)
 from features.contracts.service import ContractService
 from features.contracts.supabase_repository import SupabaseContractRepo
+from features.deals import DealService
 from features.deals.dependencies import load_accessible_deal
-from shared.errors import InvalidStatusTransition
+from features.deals.supabase_repository import SupabaseDealRepo
+from features.messages.service import MessageService
+from features.messages.supabase_repository import SupabaseMessageRepo
+from shared.errors import ConflictError, InvalidStatusTransition
 from shared.http_errors import map_errors
 from shared.llm.factory import make_llm
 from shared.pagination import clamp_page_size
@@ -171,3 +182,64 @@ async def update_contract_status(
         return await service.update_status(
             id, request, actor.actor_id, actor.actor_type, actor.brand_id
         )
+
+
+class CreatorDecisionRequest(BaseModel):
+    decision: Literal["accept", "request_changes"]
+    # what should change; sent to the brand in Chat (required when requesting changes)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def get_decision_deal_service() -> DealService:
+    client = get_supabase_client(service_role=True)
+    return DealService(
+        deal_repo=SupabaseDealRepo(client), activity_log_repo=SupabaseActivityLogRepo(client)
+    )
+
+
+def get_decision_message_service() -> MessageService:
+    return MessageService(SupabaseMessageRepo(get_supabase_client(service_role=True)))
+
+
+@router.post("/contracts/{id}/creator-decision", response_model=Contract)
+async def creator_decision(
+    id: UUID,
+    request: CreatorDecisionRequest,
+    actor: ActorContext = Depends(get_current_actor),
+    service: ContractService = Depends(get_contract_service),
+    deals: DealService = Depends(get_decision_deal_service),
+    messages: MessageService = Depends(get_decision_message_service),
+):
+    """Creator: accept the contract (deal moves to in production) or ask for changes (back to draft; the note
+    goes to the brand in Chat)."""
+    if actor.actor_type != "creator" or actor.creator_id is None:
+        raise HTTPException(
+            status_code=403, detail="Only the creator on this deal can answer the contract."
+        )
+    note = (request.note or "").strip()
+    if request.decision == "request_changes" and not note:
+        raise HTTPException(status_code=422, detail="Say what should change in the contract.")
+    contract = await load_accessible_contract(id, actor)
+    if contract.deal_id is None:
+        raise HTTPException(status_code=400, detail="This contract isn't on a deal.")
+    deal = await load_accessible_deal(contract.deal_id, actor)
+    if deal.brand_id is None:
+        raise HTTPException(status_code=400, detail="This deal has no brand.")
+    with map_errors({ConflictError: 409}):
+        updated = await service.creator_decide(
+            contract, request.decision, deal.brand_id, actor.actor_id
+        )
+
+    next_stage = deal_stage_after_contract(deal.status, contract.status, updated.status)
+    if next_stage and next_stage != deal.status:
+        await deals.update_status(
+            deal.id, next_stage, actor.actor_id, "creator", None, actor.creator_id
+        )
+    if request.decision == "request_changes":
+        await messages.send(
+            deal.brand_id,
+            actor.creator_id,
+            "creator",
+            f'Changes requested on the contract for "{deal.campaign_name}":\n\n{note}',
+        )
+    return updated

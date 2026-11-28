@@ -113,16 +113,31 @@ The brand's deals and the deal page — the one place a brand creates or changes
 - **Depends on:** `auth`, `creators`, `activity-log`; frontend uses `contracts` (status labels/options) and `deliverables` (status labels, variants, options)
 
 ## `contracts`
-Contract upload by the brand per deal, the status lifecycle and the sample contract PDF.
-- **Pages:** `/contracts` → `ContractsPage.tsx` (read-only list with creator/status filters; uploads happen on the deal page); `constants/contract-status.ts` exported via `index.ts`
+Contract upload by the brand per deal, the creator's answer (accept / request changes), the status lifecycle and the
+sample contract PDF.
+- **Pages:**
+  - brand `/contracts` → `ContractsPage.tsx`: "Upload a contract" (choose a deal + PDF), then the list with creator /
+    status filters and a **Creator response** column (Accepted / Changes requested / Not answered yet). The deal page's
+    Contract tab uploads too and is where the brand changes a contract's status.
+  - creator `/dashboard/[workspace]/contracts` → `WorkspaceContractsPage.tsx`: each contract with where it stands for
+    the creator ("Awaiting your answer", "Red flags: your answer needed", "Changes requested", "Accepted") and
+    "Review & answer"
+  - `constants/contract-status.ts` exported via `index.ts`
 - **API:**
   - `GET /contracts`, `GET /contracts/{id}`
   - `POST /deals/{deal_id}/contracts`
-  - `PATCH /contracts/{id}/status`
+  - `PATCH /contracts/{id}/status` (brand)
+  - `POST /contracts/{id}/creator-decision` (creator on the deal): `{decision: "accept" | "request_changes", note}`
+- **Creator answer** (`rules.creator_decision`, `ContractService.creator_decide`): accept → status `signed`
+  ("Accepted"), `creator_status` `completed`, deal → in production; request changes (a note is required) → status
+  `draft`, `creator_status` `ongoing`, deal back to negotiating if it was contracted/in production, and the note is sent
+  to the brand in Chat. Flagged contracts (`pending_review`) can be answered too (the panel warns and the button reads
+  "Accept anyway"); a voided contract can't (409). `creator_status` reuses the column's existing values (no migration).
   - `GET /contracts/sample-contract-pdf`
 - **Backend:**
   - `router.py`, `service.py` (`ContractService`), `models.py`
-  - `rules.py`: status transitions; upload rules (`is_pdf`, `MAX_CONTRACT_BYTES` = 10 MB, `contract_storage_key`)
+  - `rules.py`: status transitions; upload rules (`is_pdf`, `MAX_CONTRACT_BYTES` = 10 MB, `contract_storage_key`);
+    the creator's answer (`creator_decision`) and the deal stage that follows (`deal_stage_after_contract`)
   - `contract_pdf.py`: text extraction and the sample PDF
 - **Upload rules:** only real PDFs (checked by the `%PDF-` header, not the file extension) up to 10 MB; anything else is
   refused with 400/413 and a message the deal page shows. Files are stored as
@@ -160,7 +175,8 @@ Rule-based red-flag clause scanning, LLM clause explanations (with canned fallba
   4. **Explanation:** red clauses get a plain-language explanation (canned text, or the LLM via
      `clause_explanation_service`); a person then escalates and decides (cleared / amended / rejected).
   5. **Creators** see the same clause cards for contracts on their deals (`GET /contracts/{id}/clauses`, workspace
-     → Contracts → Review clauses); the scan is not re-run on their side.
+     → Contracts → Review & answer), with the accept / request-changes panel (`components/CreatorDecision.tsx`, passed
+     to the shared `ClauseReview` through its `renderActions` slot); the scan is not re-run on their side.
 - **Shared code used:** `shared/llm/*`, `shared/email/*` (escalation emails)
 - **Depends on:** `auth`, `contracts`
 
