@@ -16,8 +16,12 @@ class SupabaseMessageRepo(DemoFallbackMixin):
         self.client = client
 
     async def create(self, message: Message) -> Message:
+        # The messages table has no read_at column (unread tracking exists only in demo mode);
+        # sending it made every insert fail on the real database.
         res = await run_query(
-            self.client.table("messages").insert(message.model_dump(mode="json", exclude={"id"}))
+            self.client.table("messages").insert(
+                message.model_dump(mode="json", exclude={"id", "read_at"})
+            )
         )
         return Message.model_validate(res.data[0])
 
