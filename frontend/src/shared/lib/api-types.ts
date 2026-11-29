@@ -499,6 +499,27 @@ export interface paths {
         patch: operations["update_payment_status_payments__contract_id__status_patch"];
         trace?: never;
     };
+    "/payments/{payment_id}/creator-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creator Payment Answer
+         * @description Creator: confirm the payment arrived (-> paid) or say it didn't (a "paid" invoice goes back to unpaid and the
+         *     brand gets a message in Chat).
+         */
+        post: operations["creator_payment_answer_payments__payment_id__creator_answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contracts/{contract_id}/clauses": {
         parameters: {
             query?: never;
@@ -2286,6 +2307,16 @@ export interface components {
             engagement_rate?: number | null;
             /** Avg Views Per Week */
             avg_views_per_week?: number | null;
+        };
+        /** CreatorPaymentAnswerRequest */
+        CreatorPaymentAnswerRequest: {
+            /**
+             * Answer
+             * @enum {string}
+             */
+            answer: "received" | "not_received";
+            /** Note */
+            note?: string | null;
         };
         /** CreatorPerformance */
         CreatorPerformance: {
@@ -4697,6 +4728,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PaymentStatusUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    creator_payment_answer_payments__payment_id__creator_answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatorPaymentAnswerRequest"];
             };
         };
         responses: {

@@ -22,6 +22,7 @@
   "/dashboard/[workspace]/kanban",
   "/dashboard/[workspace]/messages",
   "/dashboard/[workspace]/notifications",
+  "/dashboard/[workspace]/payments",
   "/dashboard/[workspace]/schedule",
   "/dashboard/[workspace]/scripts",
   "/dashboard/[workspace]/settings/ai-knowledge",

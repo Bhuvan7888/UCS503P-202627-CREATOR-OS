@@ -775,6 +775,39 @@ test("contract: an image that can't be read says so and offers a rescan", async 
   expect(problems).toEqual([]);
 });
 
+test("payments: the creator confirms an invoice was paid, then reports it wasn't", async ({
+  page,
+}) => {
+  const problems = watchForProblems(page);
+  await loginWithDemo(page, "creator", "2. Rohan Mehta (Mamaearth)");
+  await page.getByRole("link", { name: "Payments", exact: true }).click();
+  await expectSettled(page);
+  const invoice = page
+    .getByRole("list", { name: "Invoices" })
+    .locator("li", { hasText: "Protein-Infused Face Wash" })
+    .first();
+  await expect(invoice).toBeVisible();
+  if (await invoice.getByRole("button", { name: "Mark as received" }).count()) {
+    await invoice.getByRole("button", { name: "Mark as received" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /as paid/ })).toBeVisible();
+  }
+  await expect(invoice.getByText("Paid", { exact: true })).toBeVisible();
+
+  await invoice.getByRole("button", { name: /Not received/ }).click();
+  await invoice.getByLabel(/Tell the brand/).fill("Checked my account this morning.");
+  await invoice.getByRole("button", { name: "I haven't received it" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /hasn't arrived/ })).toBeVisible();
+  await expect(invoice.getByText(/^(Pending|Overdue)$/)).toBeVisible();
+  await expect(invoice.getByRole("button", { name: "Mark as received" })).toBeVisible();
+
+  // the brand got the note in Messages
+  await page.getByRole("link", { name: "Messages" }).click();
+  await expectSettled(page);
+  await page.getByRole("button", { name: "Mamaearth" }).click();
+  await expect(page.getByText(/haven't received the money yet/).first()).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("team: invite a script writer, permissions shape their workspace, owner sees the audit log", async ({
   browser,
 }) => {

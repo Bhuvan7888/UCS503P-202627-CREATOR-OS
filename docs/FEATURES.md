@@ -202,11 +202,25 @@ Deliverables per deal, and their production-status workflow for creators and bra
 - **Depends on:** `auth`, `activity-log`
 
 ## `payments`
-Invoices, platform fee and net amount, mark as paid, and status changes.
-- **Pages:** `/payments` → `PaymentsPage.tsx`
-- **API:** `POST /payments`, `GET /payments`, `PATCH /payments/{contract_id}/mark-paid`, `PATCH /payments/{contract_id}/status`
-- **Backend:** `router.py`, `service.py` (`PaymentService`), `rules.py` (invoice numbers, status validation), `models.py`, `repository.py`, `supabase_repository.py`
-- **Depends on:** `auth`, `activity-log`
+Invoices, platform fee and net amount, mark as paid, status changes, and the creator's confirmation.
+- **Pages:**
+  - brand `/payments` → `PaymentsPage.tsx` (invoices are raised and changed on the deal page)
+  - creator `/dashboard/[workspace]/payments` → `WorkspacePaymentsPage.tsx` (sidebar → Monetize → Payments, owner
+    only): every invoice on the creator's Creator OS deals with campaign, brand, invoice number, amount the creator
+    receives (`net_amount_inr`), due / paid dates and status; **Mark as received** on unpaid invoices, **Not
+    received?** (optional note) on paid ones
+- **API:** `POST /payments`, `GET /payments` (brand: their invoices; creator: invoices on their deals),
+  `PATCH /payments/{contract_id}/mark-paid`, `PATCH /payments/{contract_id}/status` (brand), and
+  `POST /payments/{payment_id}/creator-answer` (creator on the deal): `{answer: "received" | "not_received", note}`
+- **Creator answer** (`rules.creator_payment_answer`, `PaymentService.creator_answer`): "received" → an unpaid
+  (pending/overdue) invoice becomes **paid** (`paid_at` set); "not_received" → an invoice the brand marked paid goes
+  back to **overdue** if its due date has passed, else **pending**, and the brand gets a message in Chat with the
+  invoice number, amount, campaign and the note. Anything else (confirming a paid invoice, disputing an unpaid one)
+  is 409. Both are recorded in the activity log (`payment_confirmed_by_creator` / `payment_disputed_by_creator`).
+  Reuses the existing status values (no migration).
+- **Backend:** `router.py`, `service.py` (`PaymentService`), `rules.py` (invoice numbers, status validation,
+  creator answer), `models.py`, `repository.py`, `supabase_repository.py`
+- **Depends on:** `auth`, `activity-log`, `messages` (the "not received" note)
 
 ## `workspaces`
 The creator's workspace and its shell. Every creator gets a primary "My Workspace" on first visit (race-safe); up to 3

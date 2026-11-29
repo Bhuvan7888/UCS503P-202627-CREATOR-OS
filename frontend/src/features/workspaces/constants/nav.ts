@@ -8,6 +8,7 @@ import {
   KanbanSquare,
   MessageCircle,
   PenLine,
+  Receipt,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -53,6 +54,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Brand CRM", path: "/crm", icon: Handshake, anyOf: ["view_brand_deals"] },
       { label: "Contracts", path: "/contracts", icon: ShieldCheck, prefix: true, ownerOnly: true },
+      // invoices from brands on the owner's Creator OS deals: confirm received / not received
+      { label: "Payments", path: "/payments", icon: Receipt, ownerOnly: true },
       // chat with connected brands belongs to the owner's creator profile
       { label: "Messages", path: "/messages", icon: MessageCircle, ownerOnly: true },
     ],

@@ -59,9 +59,10 @@ export default function LandingPage() {
             Every deal, contract, and post — in <em>one place</em>
           </h1>
           <p className={styles.lede}>
-            Creator OS calculates fair rates before a creator sends a counter-offer, reads a
-            contract before anyone signs it, and scores a post before it goes out — three systems,
-            built in that order, on top of each other&apos;s data.
+            Brands run every sponsorship here, from the brief and contract to deliverables and
+            payment. Creators plan content from idea to post, review every clause before they
+            accept, and confirm when they&apos;ve been paid. Risky terms are flagged automatically,
+            and a person always decides.
           </p>
           <div className={styles.heroCtas}>
             <a
@@ -104,8 +105,8 @@ export default function LandingPage() {
               <span className={styles.roleTag}>Creator</span>
               <div className={styles.roleTitle}>Plan your content</div>
               <p className={styles.roleDesc}>
-                Capture ideas, move them from script to published on one board, and work with your
-                team in a free workspace.
+                Plan content from idea to published, review and accept brand contracts, confirm
+                payments, and work with your team in a free workspace.
               </p>
               <div className={styles.roleActions}>
                 <Link href="/creator/login" className={styles.secondary}>
@@ -124,25 +125,27 @@ export default function LandingPage() {
         <div className={styles.phases}>
           <div>
             <div className={styles.phaseNum}>01</div>
-            <div className={styles.phaseTitle}>Foundation</div>
+            <div className={styles.phaseTitle}>Run the deal</div>
             <p className={styles.phaseDesc}>
-              Onboarding, contracts, deliverables, and payments — the deal lifecycle end to end.
+              Brief, contract, deliverables and invoices for every brand–creator deal, with chat
+              alongside. The creator accepts the contract and confirms when payment arrives.
             </p>
           </div>
           <div>
             <div className={styles.phaseNum}>02</div>
-            <div className={styles.phaseTitle}>Trust layer</div>
+            <div className={styles.phaseTitle}>Check the contract</div>
             <p className={styles.phaseDesc}>
-              Rule-based contract scanning flags risky clauses before anyone signs, with a human
-              always deciding.
+              Every clause is checked against fixed rules (perpetual rights, unpaid whitelisting,
+              unlimited revisions, long exclusivity), scanned contracts and photos included. A
+              person always decides.
             </p>
           </div>
           <div>
             <div className={styles.phaseNum}>03</div>
-            <div className={styles.phaseTitle}>Retention</div>
+            <div className={styles.phaseTitle}>Make the content</div>
             <p className={styles.phaseDesc}>
-              A content health score closes the loop between what was promised and what actually
-              performed.
+              Creators plan from idea to published with scripts, a calendar, approvals and a team,
+              and AI that writes in their own style.
             </p>
           </div>
         </div>
