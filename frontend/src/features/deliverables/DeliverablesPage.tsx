@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Package } from "lucide-react";
+import { Check, Package, RotateCcw } from "lucide-react";
+import client from "@/shared/lib/api-client";
 import { PageHeader } from "@/shared/components/shell/PageHeader";
 import { StatusPill } from "@/shared/components/ui/StatusPill";
 import { nameById, useCreators, useDeals, useDeliverables } from "@/shared/lib/brand-queries";
@@ -13,6 +14,22 @@ import { deliverableStatusVariant } from "./utils/deliverable-status.utils";
 /** Brand: every deliverable across deals. Adding one or changing its status happens on the deal page. */
 export default function DeliverablesPage() {
   const deliverables = useDeliverables();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function decide(id: string, dealId: string, status: "approved" | "revision_requested") {
+    setBusy(id);
+    setError(null);
+    const { error: e } = await client
+      .PATCH("/deliverables/{id}/status", {
+        params: { path: { id }, query: { deal_id: dealId } },
+        body: { status },
+      })
+      .catch(() => ({ error: true }));
+    setBusy(null);
+    if (e) setError("Couldn't update the deliverable. Try again.");
+    await deliverables.refresh();
+  }
   const creators = useCreators().data;
   const deals = useDeals().data;
   const names = nameById(creators);
@@ -32,8 +49,13 @@ export default function DeliverablesPage() {
         base="/brand"
         icon={Package}
         title="Deliverables"
-        subtitle="What creators deliver across your deals — open a deal to add or update one"
+        subtitle="What creators deliver across your deals. Approve delivered work here; add new ones on the deal page."
       />
+      {error && (
+        <p className={page.errorBox} role="alert">
+          {error}
+        </p>
+      )}
       {deliverables.error && !deliverables.data && (
         <p className={page.errorBox} role="alert">
           Couldn&apos;t load deliverables. Try refreshing.
@@ -76,6 +98,7 @@ export default function DeliverablesPage() {
               <th>Creator</th>
               <th>Status</th>
               <th>Updated</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -100,6 +123,32 @@ export default function DeliverablesPage() {
                     />
                   </td>
                   <td>{new Date(d.updated_at ?? d.created_at).toLocaleDateString()}</td>
+                  <td>
+                    {d.status === "submitted" ? (
+                      <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="btn btn-row"
+                          disabled={busy === d.id}
+                          aria-label={`Approve ${d.title}`}
+                          onClick={() => decide(d.id, d.deal_id, "approved")}
+                        >
+                          <Check size={14} /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-row"
+                          disabled={busy === d.id}
+                          aria-label={`Request a revision of ${d.title}`}
+                          onClick={() => decide(d.id, d.deal_id, "revision_requested")}
+                        >
+                          <RotateCcw size={14} /> Request revision
+                        </button>
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
               );
             })}

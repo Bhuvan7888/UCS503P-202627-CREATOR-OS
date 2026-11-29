@@ -75,7 +75,11 @@ async def update_deliverable_status(
     # The deal comes from the deliverable itself; the deal_id query parameter is kept for
     # API compatibility but never trusted.
     deal = await load_accessible_deal(deliverable.deal_id, actor)
+    if deal.brand_id is None:
+        raise HTTPException(status_code=400, detail="This deal has no brand.")
     with map_errors({InvalidStatusTransition: 400, ValueError: 404, PermissionDeniedError: 403}):
+        # The deal's brand, not the caller's: a creator has no brand_id, and passing None made every creator
+        # status change fail (the activity-log entry was invalid, reported as a 404).
         return await service.update_status(
-            id, request, actor.actor_id, actor.actor_type, actor.brand_id, deal.id, actor.creator_id
+            id, request, actor.actor_id, actor.actor_type, deal.brand_id, deal.id, actor.creator_id
         )

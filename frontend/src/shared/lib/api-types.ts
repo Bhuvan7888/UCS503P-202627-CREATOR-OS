@@ -3132,6 +3132,11 @@ export interface components {
             campaign_name: string;
             /** Status */
             status: string;
+            /**
+             * Crm Status
+             * @default prospect
+             */
+            crm_status: string;
             /** Value Inr */
             value_inr?: number | null;
             /**

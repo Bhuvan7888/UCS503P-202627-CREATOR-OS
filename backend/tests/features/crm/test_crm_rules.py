@@ -46,3 +46,36 @@ def test_follow_ups_due_counts_open_deals_only():
     ]
     assert crm_stats(deals, TODAY).follow_ups_due == 1
     assert crm_stats([], TODAY).conversion_pct == 0.0
+
+
+def test_creator_os_deals_count_in_the_creators_crm():
+    # A creator with no CRM deals of their own but two brand deals on Creator OS (the live Rohan Mehta case)
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from features.crm.models import PlatformDeal
+    from features.crm.rules import PLATFORM_TO_CRM_STATUS
+
+    def platform(status, value, brand="Mamaearth"):
+        return PlatformDeal(
+            id=uuid4(),
+            brand_name=brand,
+            campaign_name="c",
+            status=status,
+            crm_status=PLATFORM_TO_CRM_STATUS[status],
+            value_inr=value,
+            updated_at=datetime.now(UTC),
+        )
+
+    s = crm_stats(
+        [],
+        TODAY,
+        [platform("contracted", 12000), platform("lead", None), platform("completed", 5000)],
+    )
+    assert s.total == 3
+    assert s.value_by_currency == {"INR": 17000}
+    assert (s.closed, s.conversion_pct) == (1, 33.3)
+    assert (s.by_status["signed"], s.by_status["prospect"], s.by_status["completed"]) == (1, 1, 1)
+    assert s.top_brands[0].name == "Mamaearth" and s.top_brands[0].deals == 3
+    # own deals and platform deals add up
+    assert crm_stats([_deal("negotiating")], TODAY, [platform("contracted", 1)]).total == 2

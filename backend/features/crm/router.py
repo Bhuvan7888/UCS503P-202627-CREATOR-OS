@@ -39,7 +39,7 @@ async def deal_stats(
     ctx: WorkspaceContext = Depends(require_permission("view_brand_deals")),
     service: CrmService = Depends(get_crm_service),
 ):
-    return await service.stats(ctx.workspace.id)
+    return await service.stats(ctx.workspace.id, ctx.workspace.creator_id)
 
 
 @router.get("/platform-deals", response_model=list[PlatformDeal])

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from features.brands import BrandRepo
 from features.crm.models import CrmDeal, CrmDealCreate, CrmDealUpdate, CrmStats, PlatformDeal
 from features.crm.repository import CrmDealRepo
-from features.crm.rules import MAX_DEALS_PER_WORKSPACE_VIEW, crm_stats
+from features.crm.rules import MAX_DEALS_PER_WORKSPACE_VIEW, PLATFORM_TO_CRM_STATUS, crm_stats
 from features.deals import DealRepo
 from shared.errors import NotFoundError, ValidationError
 
@@ -20,8 +20,12 @@ class CrmService:
     async def list_deals(self, workspace_id: UUID) -> list[CrmDeal]:
         return await self.crm_repo.list_for_workspace(workspace_id, MAX_DEALS_PER_WORKSPACE_VIEW)
 
-    async def stats(self, workspace_id: UUID) -> CrmStats:
-        return crm_stats(await self.list_deals(workspace_id), datetime.now(UTC).date())
+    async def stats(self, workspace_id: UUID, creator_id: UUID | None = None) -> CrmStats:
+        return crm_stats(
+            await self.list_deals(workspace_id),
+            datetime.now(UTC).date(),
+            await self.platform_deals(creator_id),
+        )
 
     async def get(self, workspace_id: UUID, deal_id: UUID) -> CrmDeal:
         """A deal of this workspace; other workspaces' deals are reported as not found."""
@@ -73,6 +77,7 @@ class CrmService:
                 brand_name=names.get(d.brand_id, "Own project") if d.brand_id else "Own project",
                 campaign_name=d.campaign_name,
                 status=d.status,
+                crm_status=PLATFORM_TO_CRM_STATUS.get(d.status, "prospect"),
                 value_inr=d.value_inr,
                 updated_at=d.updated_at,
             )

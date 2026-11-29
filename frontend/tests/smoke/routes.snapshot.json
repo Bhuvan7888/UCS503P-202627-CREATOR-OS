@@ -42,5 +42,6 @@
   "/payments",
   "/settings",
   "/settings/account",
-  "/settings/ai"
+  "/settings/ai",
+  "/dashboard/[workspace]/deliverables"
 ]

@@ -84,5 +84,7 @@ class PlatformDeal(BaseModel):
     brand_name: str
     campaign_name: str
     status: str
+    # the same deal stage in the CRM's words (lead -> prospect, contracted -> signed, ...)
+    crm_status: str = "prospect"
     value_inr: float | None = None
     updated_at: datetime

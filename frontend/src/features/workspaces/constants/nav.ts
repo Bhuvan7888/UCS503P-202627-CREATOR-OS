@@ -7,6 +7,7 @@ import {
   Inbox,
   KanbanSquare,
   MessageCircle,
+  Package,
   PenLine,
   Receipt,
   Settings,
@@ -54,6 +55,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Brand CRM", path: "/crm", icon: Handshake, anyOf: ["view_brand_deals"] },
       { label: "Contracts", path: "/contracts", icon: ShieldCheck, prefix: true, ownerOnly: true },
+      // what the owner delivers on Creator OS deals: start, mark delivered; the brand approves
+      { label: "Deliverables", path: "/deliverables", icon: Package, ownerOnly: true },
       // invoices from brands on the owner's Creator OS deals: confirm received / not received
       { label: "Payments", path: "/payments", icon: Receipt, ownerOnly: true },
       // chat with connected brands belongs to the owner's creator profile

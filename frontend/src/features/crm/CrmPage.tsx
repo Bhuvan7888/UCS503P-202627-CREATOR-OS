@@ -116,7 +116,7 @@ export default function CrmPage() {
   });
   const deals: CrmDeal[] | null = crm.data?.deals ?? null;
   const stats: CrmStats | null = crm.data?.stats ?? null;
-  const platform: PlatformDeal[] = crm.data?.platform ?? [];
+  const platform: PlatformDeal[] = useMemo(() => crm.data?.platform ?? [], [crm.data]);
   const load = crm.refresh;
   const error = actionError ?? (crm.error && !crm.data ? "Couldn't load your deals." : null);
 
@@ -131,6 +131,17 @@ export default function CrmPage() {
     rows.sort((a, b) => compare(a, b, sort.key) * (sort.desc ? -1 : 1));
     return rows;
   }, [deals, query, statuses, priorities, sort]);
+
+  // Deals brands made with this creator on Creator OS: read-only rows (the brand manages them), same filters
+  const platformVisible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return platform.filter(
+      (d) =>
+        (!q || `${d.brand_name} ${d.campaign_name}`.toLowerCase().includes(q)) &&
+        (!statuses.length || statuses.includes(d.crm_status as CrmDeal["status"])) &&
+        !priorities.length,
+    );
+  }, [platform, query, statuses, priorities]);
 
   const pages = Math.max(1, Math.ceil(visible.length / perPage));
   const current = Math.min(page, pages - 1);
@@ -319,15 +330,38 @@ export default function CrmPage() {
                 </td>
               </tr>
             )}
-            {deals !== null && shown.length === 0 && (
+            {deals !== null && shown.length === 0 && platformVisible.length === 0 && (
               <tr>
                 <td colSpan={6} className={styles.emptyRow}>
-                  {deals.length
+                  {deals.length || platform.length
                     ? "No deals match the current filters."
                     : "No deals yet. Add your first one with New Deal."}
                 </td>
               </tr>
             )}
+            {current === 0 &&
+              platformVisible.map((d) => {
+                const st = STATUS[d.crm_status as CrmDeal["status"]] ?? STATUS.prospect;
+                return (
+                  <tr key={`platform-${d.id}`}>
+                    <td>
+                      <strong>{d.brand_name}</strong>
+                      <small>
+                        {d.campaign_name} · <span className="pill pill-neu">via Creator OS</span>
+                      </small>
+                    </td>
+                    <td>{formatMoney(d.value_inr ?? 0, "INR")}</td>
+                    <td>
+                      <span className={`pill ${st.pill}`}>{st.label}</span>
+                    </td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>
+                      <small className={styles.muted}>Managed by the brand</small>
+                    </td>
+                  </tr>
+                );
+              })}
             {shown.map((d) => (
               <tr key={d.id}>
                 <td>
@@ -365,7 +399,8 @@ export default function CrmPage() {
       </div>
       <div className={styles.pager}>
         <span>
-          {visible.length} row{visible.length === 1 ? "" : "s"}
+          {visible.length + platformVisible.length} row
+          {visible.length + platformVisible.length === 1 ? "" : "s"}
         </span>
         <label>
           Rows per page{" "}
@@ -479,33 +514,6 @@ export default function CrmPage() {
           </section>
         </div>
       </details>
-
-      <section className={styles.platform} aria-label="On Creator OS">
-        <h3>On Creator OS</h3>
-        <p className={styles.muted}>
-          Deals brands made with you on Creator OS. They manage these on their side.
-        </p>
-        {platform.length ? (
-          <ul>
-            {platform.map((d) => (
-              <li key={d.id}>
-                <span className={styles.grow}>
-                  <strong>{d.campaign_name}</strong>
-                  <small>
-                    {d.brand_name} · updated {new Date(d.updated_at).toLocaleDateString("en-GB")}
-                  </small>
-                </span>
-                {d.value_inr != null && <span>{formatMoney(d.value_inr, "INR")}</span>}
-                <span className={`pill pill-neu ${styles.cap}`}>
-                  {d.status.replaceAll("_", " ")}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.muted}>No brand deals on Creator OS yet.</p>
-        )}
-      </section>
 
       {wizard && (
         <DealWizard

@@ -590,10 +590,18 @@ test("creator: brand CRM deals, linked content and deal association", async ({ p
   const company = `Lakme ${RUN}`;
 
   await page.getByRole("link", { name: "Brand CRM", exact: true }).click();
-  // brand deals made on Creator OS show read-only
+  // brand deals made on Creator OS show as read-only rows, counted in the KPIs
+  await expect(page.getByRole("row").filter({ hasText: "via Creator OS" }).first()).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "On Creator OS" }).locator("li").first(),
+    page
+      .getByRole("row")
+      .filter({ hasText: "via Creator OS" })
+      .first()
+      .getByText("Managed by the brand"),
   ).toBeVisible();
+  await expect(page.getByRole("region", { name: "Total Deals" })).not.toContainText(
+    /^\s*Total Deals\s*0\s*$/,
+  );
 
   // New Deal wizard (4 steps) with a linked content item
   await page.getByRole("button", { name: "New Deal" }).click();
@@ -806,6 +814,53 @@ test("payments: the creator confirms an invoice was paid, then reports it wasn't
   await page.getByRole("button", { name: "Mamaearth" }).click();
   await expect(page.getByText(/haven't received the money yet/).first()).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+test("deliverables: brand asks for a revision, creator delivers again, brand approves", async ({
+  browser,
+}) => {
+  const title = "Instagram Reel — Face Wash Launch";
+  const creator = await (await browser.newContext()).newPage();
+  const creatorProblems = watchForProblems(creator);
+  await loginWithDemo(creator, "creator", "2. Rohan Mehta (Mamaearth)");
+  // the brand deal shows up in the creator's Brand CRM as a read-only row
+  await creator.getByRole("link", { name: "Brand CRM", exact: true }).click();
+  await expect(
+    creator
+      .getByRole("row")
+      .filter({ hasText: "Protein-Infused Face Wash" })
+      .filter({ hasText: "via Creator OS" }),
+  ).toBeVisible();
+  await creator.getByRole("link", { name: "Deliverables", exact: true }).click();
+  await expectSettled(creator);
+  const item = creator
+    .getByRole("list", { name: "Deliverables" })
+    .locator("li", { hasText: title });
+  await expect(item.getByText("Waiting for the brand to approve")).toBeVisible();
+
+  const brand = await (await browser.newContext()).newPage();
+  const brandProblems = watchForProblems(brand);
+  await loginWithDemo(brand, "brand", "1. Mamaearth");
+  await brand.goto(`${WEB}/deliverables`);
+  await expectSettled(brand);
+  await brand.getByRole("button", { name: `Request a revision of ${title}` }).click();
+  const row = brand.getByRole("row").filter({ hasText: title });
+  await expect(row.getByText("Revision requested")).toBeVisible();
+
+  await creator.reload();
+  await expectSettled(creator);
+  await item.getByRole("button", { name: "Deliver again" }).click();
+  await expect(creator.getByRole("status").filter({ hasText: /marked delivered/ })).toBeVisible();
+
+  await brand.reload();
+  await expectSettled(brand);
+  await brand.getByRole("button", { name: `Approve ${title}` }).click();
+  await expect(row.getByText("Approved", { exact: true })).toBeVisible();
+
+  await creator.reload();
+  await expect(item.getByText("Approved by the brand")).toBeVisible();
+  expect(creatorProblems).toEqual([]);
+  expect(brandProblems).toEqual([]);
 });
 
 test("team: invite a script writer, permissions shape their workspace, owner sees the audit log", async ({

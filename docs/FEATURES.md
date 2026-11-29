@@ -193,12 +193,20 @@ Rule-based red-flag clause scanning, LLM clause explanations (with canned fallba
 
 ## `deliverables`
 Deliverables per deal, and their production-status workflow for creators and brands.
-- **Pages:** `/deliverables` → `DeliverablesPage.tsx`
+- **Pages:**
+  - brand `/deliverables` → `DeliverablesPage.tsx`: every deliverable with **Approve** / **Request revision** on the
+    ones the creator delivered (`submitted`); adding deliverables and any other status change stay on the deal page
+  - creator `/dashboard/[workspace]/deliverables` → `WorkspaceDeliverablesPage.tsx` (Monetize → Deliverables, owner
+    only): what they owe brands; **Start** (pending → in progress), **Mark delivered** (→ submitted), **Start
+    revision** / **Deliver again** after a revision request; shows "Waiting for the brand to approve" / "Approved by
+    the brand" / "Rejected by the brand"
 - **Frontend internals:**
   - `constants/deliverable-status.ts`: exported via `index.ts` for `deals`
   - `utils/deliverable-status.utils.ts`
 - **API:** `GET /deliverables`, `POST /deals/{deal_id}/deliverables`, `PATCH /deliverables/{id}/status`
-- **Backend:** `router.py`, `service.py` (role rules: creators can't approve or reject), `rules.py` (transitions), `models.py`, `repository.py`, `supabase_repository.py`
+- **Backend:** `router.py`, `service.py` (role rules: creators can't approve or reject), `rules.py` (transitions), `models.py`, `repository.py`, `supabase_repository.py`.
+  The status endpoint logs against the **deal's** brand: it used the caller's `brand_id`, which is empty for creators,
+  so every creator status change failed (invalid activity-log entry reported as 404) until 2026-11-29.
 - **Depends on:** `auth`, `activity-log`
 
 ## `payments`
@@ -310,12 +318,17 @@ API keys that let an agent or automation act inside one workspace, and signed ou
 
 ## `crm`
 Brand CRM: the creator's own brand deals (prospect → paid, cancelled) with KPIs, filters, sorting, paging, CSV export
-and Pipeline & Insights, plus a read-only "On Creator OS" list of deals brands made with them on the platform.
+and Pipeline & Insights. Deals brands made with the creator on Creator OS appear in the same table as read-only rows
+("via Creator OS", "Managed by the brand", first page, same search/status filters) and count in the KPIs and
+pipeline: their stage is mapped (`rules.PLATFORM_TO_CRM_STATUS`: lead → prospect, negotiating → negotiating,
+contracted → signed, in_production → active, completed → completed, cancelled → cancelled; value in INR;
+`PlatformDeal.crm_status`). Before 2026-11-29 they sat in a separate list below, so a creator with only Creator OS
+deals saw 0 everywhere.
 Totals stay per currency (no conversion). Content links to a deal through "Deal Association" (`content_items.crm_deal_id`).
 - **Pages:** `/dashboard/[workspace]/crm` → `CrmPage.tsx`
 - **Frontend internals:** `components/DealWizard.tsx` (Create/Edit Deal, 4 steps; optional linked content item), `constants/crm.ts`, `crm.module.css`
 - **API:** `GET/POST /workspaces/{workspace}/crm/deals`, `PATCH/DELETE …/crm/deals/{deal_id}`, `GET …/crm/stats`, `GET …/crm/platform-deals`
-- **Backend:** `router.py`, `service.py` (`CrmService`; other workspaces' deals → 404; platform deals via `deals.list_for_creator` + `workspaces.creator_id`), `rules.py` (`crm_stats`), `models.py`, `repository.py`, `supabase_repository.py`
+- **Backend:** `router.py`, `service.py` (`CrmService`; other workspaces' deals → 404; platform deals via `deals.list_for_creator` + `workspaces.creator_id`; `stats(workspace_id, creator_id)` includes them), `rules.py` (`crm_stats(deals, today, platform)`, `PLATFORM_TO_CRM_STATUS`), `models.py`, `repository.py`, `supabase_repository.py`
 - **Database:** `supabase/migrations/20261116000000_brand_crm.sql` (`crm_deals`, `content_items.crm_deal_id`)
 - **Depends on:** `workspaces`, `deals`, `brands`; used by `content` (deal association check)
 
